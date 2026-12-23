@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>群島の開拓者</title>
+<meta name="claude:search" content="島を開拓する日本語のボードゲーム。六角形のタイルの盤に開拓地・街道・都市・船を置き、さいころの出目で資源を集め、交渉して勝利点を競う。写実的な3Dの盤で、基本のほか航海者、探検者と海賊のシナリオがあり、CPUやAIを相手に1人で遊べる。">
 <!-- 部品は同じ場所の lib/ から読む（公開ページやLANのサーバーが置いている）。無いときだけ cdnjs から読む -->
 <script src="lib/three.min.js"></script>
 <script>window.THREE || document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>');</script>
@@ -742,14 +743,14 @@
         <label>出せない交渉</label>
         <div class="seg" id="optAutoNo"></div>
       </div>
-      <div class="opt">
+      <div class="opt opt-key">
         <label>AIのキー（Gemini）</label>
         <input id="aiKeyInput" type="password" autocomplete="off" spellcheck="false"
                style="width:100%;padding:.4rem .5rem;border-radius:.4rem;border:1px solid var(--line);
                       background:var(--panel);color:inherit;font:inherit">
         <p id="aiKeyNote" style="margin:.25rem 0 0;opacity:.75"></p>
       </div>
-      <div class="opt">
+      <div class="opt opt-key">
         <label>AIのモデル</label>
         <select id="aiModelSelect"
                 style="width:100%;padding:.4rem .5rem;border-radius:.4rem;border:1px solid var(--line);
@@ -881,6 +882,7 @@
 <script src="src/real3d.js"></script>
 <script src="src/talk.js"></script>
 <script src="src/stat.js"></script>
+<script src="src/claude.js"></script>
 <script>
 window.addEventListener('error', e => {
   const el = document.getElementById('phase');
@@ -2775,10 +2777,10 @@ const tuneOf = (pid, key) => {
    盤の読みは Hard のものを使い、方針で優先順位だけ動かす（呼ぶ回数と待ち時間を抑える） */
 const AI_FOCUS = {
   city:   {ja:'都市化', tune:{cityBias:1.45}, dev:.10},
-  settle: {ja:'開拓地を増やす', tune:{cityBias:0.75, roadFloorEarly:6}, dev:.10},
+  settle: {ja:'開拓地の追加', tune:{cityBias:0.75, roadFloorEarly:6}, dev:.10},
   dev:    {ja:'発展カード', tune:{}, dev:.85},
   road:   {ja:'最長交易路', tune:{roadFloorEarly:4, roadFloorLate:3}, dev:.15},
-  sea:    {ja:'海へ出る', tune:{}, dev:.20}
+  sea:    {ja:'海への進出', tune:{}, dev:.20}
 };
 const aiFocusOf = pid => {
   const p = G && G.players && G.players[pid];
@@ -3244,18 +3246,26 @@ async function cpuSetup(){
    手番の頭で一度だけ「この手番は何を狙うか」を尋ね、実行は Hard の判断で行う。
    キーが無い・つながらない・形式が違うときは、その局は Hard として進める     */
 const aiKeyNow = () => AI_CANVAS ? '' : String(CFG.aiKey || '').trim();
-const aiUsable = () => AI_CANVAS || !!aiKeyNow();
+const aiUsable = () => CLAUDE_AI.ready() || AI_CANVAS || !!aiKeyNow();
 function aiBoardText(pid){
   const p = G.players[pid];
   const mine = RES.map(r => RES_JA[r] + (p.res[r] || 0)).join('／');
-  const cities = G.vertices.filter(v => v.building && v.building.owner === pid && v.building.kind === 'city').length;
-  const setts  = G.vertices.filter(v => v.building && v.building.owner === pid && v.building.kind === 'settlement').length;
+  const cities = G.vertices.filter(v => v.building && v.building.owner === pid && v.building.type === 'city').length;
+  const setts  = G.vertices.filter(v => v.building && v.building.owner === pid && v.building.type === 'settlement').length;
+  // 出やすさ（さいころ36通りのうち何通りで1枚入るか。都市は倍）
+  const inc = {};
+  G.vertices.forEach(v => {
+    if(!v.building || v.building.owner !== pid) return;
+    const pr = production(v.id, pid), k = v.building.type === 'city' ? 2 : 1;
+    Object.keys(pr).forEach(r => { inc[r] = (inc[r] || 0) + pr[r] * k; });
+  });
   const others = G.players.filter(x => x.id !== pid)
     .map(x => x.name + ' ' + x.vp + '点/手札' + handSize(x) + '枚').join('、');
   return [
     'あなたはカタン系ボードゲーム「群島の開拓者」の熟練プレイヤー ' + p.name + '。この手番の方針をひとつ選ぶ。',
     'ルール：' + scenarioOf().name + '（勝利は' + G.vpTarget + '点）',
     '自分：' + p.vp + '点、開拓地' + setts + '・都市' + cities + '、手札 ' + mine + '、発展カード' + p.dev.length + '枚、騎士' + p.knights + '体',
+    '入りやすさ：' + RES.map(r => RES_JA[r] + (inc[r] || 0)).join('／') + '（36回振って入る枚数）',
     '手持ちの駒：開拓地' + p.stock.settlement + '・都市' + p.stock.city + '・街道' + p.stock.road,
     '置ける開拓地の場所：' + validSettlementSpots(pid).length + 'か所',
     '最長交易路：' + (G.longestId === null ? 'まだ誰も' : G.players[G.longestId].name) + '（' + (G.longestLen || 0) + '本）',
@@ -3328,9 +3338,10 @@ async function aiPlanTurn(pid){
   if(NET.on){ await netAiPlan(p); return; }
   if(!aiUsable()){
     G.aiOff = true;
-    log('AIのキーが無いので、この局は' + LEVEL_JA.strong + 'として進める');
+    log((CLAUDE_AI.inside ? 'Claudeを使えないので' : 'AIのキーが無いので') + '、この局は' + LEVEL_JA.strong + 'として進める');
     return;
   }
+  if(CLAUDE_AI.ready()){ await CLAUDE_AI.plan(p); return; }
   try{
     const r = await aiAskFocus(pid);
     p.aiFocus = r.focus;

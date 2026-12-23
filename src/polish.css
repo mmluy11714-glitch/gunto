@@ -99,3 +99,5 @@
   #endMore > :not(.er){grid-column:1/-1;}
   #endModal #restart,#endModal #reconfig{position:sticky;bottom:.5rem;display:inline-block;width:calc(50% - .3rem);margin:.4rem 0 .5rem;text-align:center;}
 }
+/* Claude の中では、通信対戦と Gemini のキーは使えないので出さない */
+.in-claude #netBtn,.in-claude .opt-key{display:none;}
