@@ -52,6 +52,7 @@
 .jw wbr.w2,.jw wbr.w3{display:none;}
 .jw2 wbr.w2,.jw3 wbr.w3{display:inline;}
 #actions button.primary.active{background:linear-gradient(180deg,#eadfc0,#d3c196);color:#152227;border-color:#e6d9b6;}
+#actions button.primary .cost{color:#4a4632;}
 #actions button.quick{justify-content:center;align-items:center;}
 #actions button.quick.active{background:rgba(217,164,65,.24);border-color:var(--gold);color:var(--ink);}
 

@@ -2,7 +2,7 @@
    ネット対戦で途中から入った人の追いつき方と同じ（netFind・netFindPick・netIdle を使う）。
    段位AIの席がある局は、答えが毎回変わるので残さない                                        */
 const SAVE = (() => {
-  const KEY = 'island_save', VER = 2;
+  const KEY = 'island_save', VER = 3;
   let R = null, mute = false;
   // 並べ直した盤が、残した時と同じかを確かめる印
   const sig = () => JSON.stringify([RNG_S, G.turn, G.phase, G.turnCount, G.players.map(p => [RES.map(r => p.res[r]), p.dev.length, p.vp, p.gold])]);

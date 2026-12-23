@@ -1234,8 +1234,8 @@ function loadCfg(){
   CFG.aiKey = String(CFG.aiKey || '').trim().slice(0, 200);
   CFG.aiModel = String(CFG.aiModel || '').trim().slice(0, 100);
   if(CFG.board === 'standard') CFG.board = 'fixed';      // 旧通常版の「標準配置」
-  if(CFG.board !== 'random' && CFG.board !== 'fixed') CFG.board = 'random';
   if(!SCENARIOS[CFG.scenario]) CFG.scenario = 'base';
+  if(CFG.board !== 'random' && CFG.board !== 'fixed' && !(CFG.board === 'shape' && CFG.scenario === 'shores')) CFG.board = 'random';
   /* 名前は起動のたびに初期設定へ戻す。ただし部屋に入るときの再読み込みで消えないよう、
      同じタブの中だけ sessionStorage に覚えておく（localStorage には残さない）          */
   let nm = [];
@@ -1663,15 +1663,15 @@ function buildBaseBoard(){
 // シナリオで盤の作り方を切り替える
 function buildBoard(){
   if(EP_SCENARIOS.includes(CFG.scenario)) return buildExploreBoard();
-  // 島を求めての「公式の配置」は2025年版の図（シナリオ2〜8と同じ作り方）。ランダムは従来の生成
-  if(SEA8.includes(CFG.scenario) || (CFG.scenario === 'shores' && CFG.board === 'fixed')) return buildSea8Board();
+  // 島を求めては2025年版の図（シナリオ2〜8と同じ作り方）。「島の形も変える」だけは公式に無い独自の生成
+  if(SEA8.includes(CFG.scenario) || (CFG.scenario === 'shores' && CFG.board !== 'shape')) return buildSea8Board();
   return CFG.scenario === 'shores' ? buildSeaBoard() : buildBaseBoard();
 }
 
 function buildSeaBoard(){  const n = Math.max(3, Math.min(4, CFG.count || 4));
   const M = SEA_MAP[n];
   // 島の形と位置。ランダムに組めなかったときは決まった配置に戻す
-  const layout = (CFG.board === 'random' && randomLayout(M)) || M;
+  const layout = randomLayout(M) || M;
   const cells = [];
   Object.entries(layout.islands).forEach(([island, list]) => {
     list.forEach(([q, r]) => cells.push({q, r, island, type:null, number:null}));
@@ -1890,7 +1890,7 @@ function validSettlementSpots(pid){
 
 // 海賊のいる海タイルに接する辺では、船の建設も移動もできない（P-3）
 function pirateBlocks(e){
-  return e.hexes.some(i => G.hexes[i].pirate);
+  return e.hexes.some(i => G.hexes[i].pirate && !G.hexes[i].frame);     // 枠の上にいる間は何も塞がない
 }
 
 function validRoadSpots(pid){
@@ -2229,6 +2229,11 @@ async function determineFirstPlayer(){
   await banner(`${G.players[first].name}が先手`, 900);
   render();
   if(G.explore){ await (isPL() ? pirateFreeSetup() : exploreFixedSetup()); return; }
+  if(G.seaSc === 'newworld'){ G.phase = 'ports'; await portSetup(); return; }
+  await beginSetup();
+}
+async function beginSetup(){
+  render();
   if(!G.players[G.turn].cpu){ G.mode = 'settlement'; render(); }      // 人の番は、最初から置ける所を出す
   if(G.players[G.turn].cpu) await cpuSetup();
   else if(isHotSeat()) await passDevice(G.players[G.turn]);
@@ -2247,12 +2252,16 @@ function activeHuman(){
 }
 const isHotSeat = () => G.players.filter(p => !p.cpu).length > 1;
 
+// 手番の人が勝ちの条件を満たしているか
+function turnWinner(){
+  if(G.seaSc) return sea8Winner();
+  const p = G.players[G.turn];
+  return p && p.vp >= G.vpTarget ? p : null;
+}
 function checkWin(){
   if(G.phase === 'setup' || G.phase === 'over') return false;
-  // 探検者と海賊は「自分の手番に」目標点へ届いた人が勝つ
-  const w = G.explore
-    ? (G.players[G.turn].vp >= G.vpTarget ? G.players[G.turn] : null)
-    : G.seaSc ? sea8Winner() : G.players.find(p => p.vp >= G.vpTarget);
+  // 勝てるのは自分の手番だけ（どのシナリオも同じ）
+  const w = turnWinner();
   if(w){ gameOver(w); return true; }
   return false;
 }
@@ -2429,26 +2438,49 @@ async function produce(total){
   await wait(280);
 }
 
-function discardOnSeven(){
-  const moves = [];
-  G.players.forEach(p => {
-    const total = RES.reduce((s, r) => s + p.res[r], 0);
-    if(total <= 7) return;
-    let drop = Math.floor(total / 2);
+// CPU が手放す札。価値の低い資源から（同程度なら多く持っている方から）
+function cheapCards(p, n){
+  const picks = [];
+  while(picks.length < n){
+    const r = RES.filter(x => p.res[x] > 0)
+      .sort((a, b) => (resValue(p, a) - resValue(p, b)) || (p.res[b] - p.res[a]))[0];
+    p.res[r]--; picks.push(r);           // 値打ちの見積もりに次の1枚を反映させる
+  }
+  picks.forEach(r => { p.res[r]++; });
+  return picks;
+}
+/* 7が出たとき、8枚以上の人は半分（端数切り捨て）を返す。どれを返すかは本人が選ぶ。
+   手番の人から時計回りに聞く。1台で遊ぶときは端末を渡し、ほかの人の手札は伏せておく */
+async function discardOnSeven(){
+  const moves = [], at = G.order.indexOf(G.turn);
+  let away = false;
+  for(let k = 0; k < G.order.length; k++){
+    const p = G.players[G.order[(at + k) % G.order.length]];
+    const total = handSize(p);
+    if(total <= 7) continue;
+    const drop = Math.floor(total / 2);
+    let picks = null;
+    if(!p.cpu){
+      if(!NET.on && isHotSeat() && (p.id !== G.turn || away)){
+        await passDevice(p, `7が出ました。${p.name}は手札${total}枚から${drop}枚を返します。端末を${p.name}に渡してください。`);
+        G.hidden = true; away = true;
+        render();
+      }
+      picks = await netAskAs(p, () => pickResources('7 — 手札を返す', `${p.name}：${total}枚のうち${drop}枚を選ぶ。`, drop,
+        r => p.res[r] > 0, {max: r => p.res[r], stock: true, cancel: 'おまかせ'}));
+    }
+    if(!picks) picks = cheapCards(p, drop);
     log(`${p.name}は資源${drop}枚を失った`);
     TALK.say(p.id, 'lost', .7);
     const lost = {};
-    while(drop > 0){
-      const pool = RES.filter(r => p.res[r] > 0);
-      // 価値の低い資源から手放す（同程度なら多く持っている方から）
-      const r = pool.sort((a, b) =>
-        (resValue(p, a) - resValue(p, b)) || (p.res[b] - p.res[a]))[0];
-      p.res[r]--; G.bank[r]++; drop--;
-      lost[r] = (lost[r] || 0) + 1;
-    }
+    picks.forEach(r => { p.res[r]--; G.bank[r]++; lost[r] = (lost[r] || 0) + 1; });
     // 誰が何を何枚返したのかを、席から銀行へ飛ばして見せる
     Object.entries(lost).forEach(([r, n]) => moves.push({res:r, n, from:p.id, to:'bank'}));
-  });
+  }
+  if(away){
+    G.hidden = false;
+    if(!G.players[G.turn].cpu) await passDevice(G.players[G.turn]);
+  }
   render();
   flyBetween(moves);
   return lastFly;
@@ -2470,6 +2502,14 @@ function freeRouteSpots(pid){
   return [...roads, ...ships];
 }
 
+// 無償で置く間に選ぶもの。今の種類に置ける所が無くなったら、もう一方へ切り替える
+function freeRouteMode(pid, cur){
+  const p = G.players[pid];
+  const road = p.stock.road > 0 && validRoadSpots(pid).length > 0;
+  const ship = p.stock.ship > 0 && validShipSpots(pid).length > 0;
+  return cur === 'ship' ? (ship ? 'ship' : road ? 'road' : null) : (road ? 'road' : ship ? 'ship' : null);
+}
+
 /* 海賊を動かす（P-2, P-4）。奪えるのは、そのタイルに接する船を持つ相手だけ。
    海岸の開拓地からは奪わない（P-5）                                     */
 async function movePirate(hexId, pid){
@@ -2482,7 +2522,7 @@ async function movePirate(hexId, pid){
   const victims = [];
   G.edges.forEach(e => {
     if(e.ship === null || e.ship === pid) return;
-    if(!e.hexes.includes(hexId)) return;
+    if(!e.hexes.includes(hexId) || G.hexes[hexId].frame) return;       // 枠へ退けたときは奪わない
     if(!victims.includes(e.ship)) victims.push(e.ship);
   });
   if(victims.length > 1 && !G.players[pid].cpu){
@@ -2573,6 +2613,7 @@ async function robberEnd(){
 }
 
 async function endTurn(){
+  await goldSettled();
   // 攻め落とした砦は、手番の人の航海が終わってから分け前と英雄を決める（L-3）
   if(G.explore && G.pendingLairs && G.pendingLairs.length){
     await resolveLairs();
@@ -2581,10 +2622,10 @@ async function endTurn(){
   if(G.seaSc){ await sea8EndTurn(G.players[G.turn]); if(G.phase === 'over') return; }
   recalcVP();
   const p = G.players[G.turn];
-  if(G.seaSc ? sea8Winner() : p.vp >= G.vpTarget){ gameOver(p); return; }
+  if(turnWinner()){ gameOver(p); return; }
   G.sinceBuild++;
-  if(G.sinceBuild >= 40){
-    // 盤面の空きと駒数が尽きて誰も伸ばせない。最多得点で決着
+  if(G.sinceBuild >= 40 && G.players.every(x => x.cpu)){
+    // 盤面の空きと駒数が尽きて誰も伸ばせない。最多得点で決着。公式には無い決まりなので、CPUだけの局に限る
     const lead = G.players.slice().sort((a, b) => b.vp - a.vp)[0];
     log('島に開拓の余地がなくなった');
     gameOver(lead);
@@ -2602,7 +2643,7 @@ async function endTurn(){
   G.phase = 'roll';
   // 他人の手番に点が届いた人は、自分の番が来た時点で勝つ
   recalcVP();
-  if((G.explore && G.players[G.turn].vp >= G.vpTarget) || (G.seaSc && sea8Winner())){ gameOver(G.players[G.turn]); return; }
+  if(turnWinner()){ gameOver(G.players[G.turn]); return; }
   render();
   await banner(`${G.players[G.turn].name}の番`, 750);
   if(G.phase === 'over') return;
@@ -3443,7 +3484,7 @@ function bestRobberHex(pid){
    陸で止められる産出のほうが普通は大きいので、盗賊を既定にしておく     */
 function bestPirateHex(pid){
   if(G.seaSc && !sea8PirateAllowed(pid)) return null;
-  const cand = G.hexes.filter(h => !h.land && !h.hidden && !h.pirate).map(h => {
+  const cand = G.hexes.filter(h => !h.land && !h.hidden && !h.pirate && !h.frame).map(h => {
     let s = 0, mine = false, loot = 0;
     G.edges.forEach(e => {
       if(e.ship === null || !e.hexes.includes(h.id)) return;
@@ -3481,6 +3522,7 @@ async function cpuAction(){
   if(G.phase === 'over') return;
   if(!G.players[G.turn] || !G.players[G.turn].cpu) return;   // 人間の手番では動かさない
   if(G.explore){ await cpuActionX(); return; }
+  await goldSettled();                 // 前の手で霧から金の川が出ていたら、受け取ってから続ける
   const pid = G.turn, p = G.players[pid];
   G.level = p.lv;
   if(G.seaSc && await sea8Cpu(pid)){
@@ -3806,9 +3848,15 @@ async function cpuAction(){
          ・無償の2本で最長交易路（2点）が取れるなら最優先
          ・取れないなら、伸ばした先に見込みのある角があるときだけ使う
          ・どちらでもなければ温存する（終盤や手札が溢れそうなときは使う）    */
-      let roadOK = !!(rc && p.stock.road > 0 && validRoadSpots(pid).length);
+      // 航海者では船にも使える
+      const routeSpots = () => {
+        const all = freeRouteSpots(pid);
+        // 海賊の島：砦に届く最後の1隻は、戦艦がそろうまで置かない
+        return G.seaSc === 'pirates' ? all.filter(ei => !G.edges[ei].v.includes(p.fortressV)) : all;
+      };
+      let roadOK = !!(rc && routeSpots().length);
       if(roadOK && expert(pid)){
-        const spots0 = validRoadSpots(pid);
+        const spots0 = routeSpots();
         const bestSpot = spots0.reduce((m, ei) => {
           const e = G.edges[ei];
           let sc = 0;
@@ -3825,12 +3873,13 @@ async function cpuAction(){
       }
       if(roadOK){
         removeDev(p, rc); p.devPlayed = true;
-        G.freeRoads = Math.min(2, p.stock.road);
+        G.freeRoads = Math.min(2, p.stock.road + (hasSea() ? p.stock.ship : 0));
         log(`${p.name}が街道建設を使った`);
-        await showDevPlay(p, 'road', `街道を${G.freeRoads}本、無償で敷く`);
+        await showDevPlay(p, 'road', `${hasSea() ? '街道か船' : '街道'}を${G.freeRoads}本、無償で置く`);
         while(G.freeRoads > 0){
-          const spots = validRoadSpots(pid);
-          if(!spots.length || p.stock.road === 0) break;
+          const spots = routeSpots();
+          if(!spots.length) break;
+          const roadSet = new Set(p.stock.road > 0 ? validRoadSpots(pid) : []);
           const scored = spots.map(ei => {
             const e = G.edges[ei];
             let sc = 0;
@@ -3842,14 +3891,18 @@ async function cpuAction(){
             if(expert(pid)){
               // その辺を敷いたら自分の交易路が何本になるかを見る（2点に直結する）
               const before = longestRoadLen(pid);
-              e.road = pid;
+              const k = roadSet.has(ei) ? 'road' : 'ship';
+              e[k] = pid;
               const after = longestRoadLen(pid);
-              e.road = null;
+              e[k] = null;
               sc += Math.max(0, after - before) * 4;
             }
             return {ei, s: sc};
           });
-          placeRoad(pickBest(scored, pid).ei, pid);
+          const ei = pickBest(scored, pid).ei;
+          if(roadSet.has(ei)) placeRoad(ei, pid);
+          else placeShip(ei, pid);
+          await goldSettled();
           if(G.phase === 'over') return;
         }
         G.freeRoads = 0;
@@ -5881,6 +5934,7 @@ function addHexVisual(h, bins){
     tile.userData = {hex: h.id};
     boardGroup.add(tile);
     h.mesh = tile;
+    if(h.frame) return;                  // 盤の枠。船を置けないので、辺の線は引かない
     const ring = new THREE.Mesh(GEO.hexRing, M.seaEdge);
     ring.position.set(h.x, -.12, h.z);
     ring.rotation.x = -Math.PI / 2;
@@ -6076,7 +6130,7 @@ function makeRobber(){ return R3.robber(-.25); }
 
 function updateRobberMesh(){
   const h = G.hexes.find(x => x.robber);
-  if(h && robberMesh) robberMesh.position.set(h.x, .46, h.z);
+  if(h && robberMesh) robberMesh.position.set(h.x, h.land ? .46 : .02, h.z);   // 新しい世界は枠の上から始まる
   if(robberMesh && G.seaSc) robberMesh.visible = !!h;
 }
 function moveRobberMesh(hex){
@@ -7133,6 +7187,14 @@ function hoverPick(e){
   if(o !== KB.mark) kbSetMark(o);
 }
 
+// 1本置いた後。街道建設カードの残りがあれば続けて置く
+function freeRouteNext(pid, kind){
+  if(G.phase === 'over') return;
+  G.mode = G.freeRoads > 0 ? freeRouteMode(pid, kind) : null;
+  if(!G.mode) G.freeRoads = 0;
+  render();
+  if(G.mode) showHint(`あと${G.freeRoads}本、無償で置ける`);
+}
 async function handlePick(d){
   const pid = G.turn;
   if(G.busy) return;
@@ -7155,6 +7217,7 @@ async function handlePick(d){
       G.shipFrom = null;
       G.mode = null;
       if(G.phase !== 'over') render();
+      await goldSettled();
       return;
     }
     if(G.mode === 'settlement' && d.kind === 'vertex'){
@@ -7182,19 +7245,13 @@ async function handlePick(d){
     if(G.mode === 'road' && d.kind === 'edge'){
       placeRoad(d.id, pid);
       if(isSetup()){ G.mode = null; render(); await wait(450); await advanceSetup(); }
-      else if(G.freeRoads > 0 && freeRouteSpots(pid).length){
-        render();                    // 街道建設カードの残り分を続けて置く
-        showHint(`あと${G.freeRoads}本、無償で敷ける`);
-      } else { G.mode = null; render(); }
+      else { freeRouteNext(pid, 'road'); await goldSettled(); }
       return;
     }
     if(G.mode === 'ship' && d.kind === 'edge'){
       placeShip(d.id, pid);
       if(isSetup()){ G.mode = null; render(); await wait(450); await advanceSetup(); }
-      else if(G.freeRoads > 0 && freeRouteSpots(pid).length){
-        render();
-        showHint(`あと${G.freeRoads}本、無償で伸ばせる`);
-      } else { G.mode = null; render(); }
+      else { freeRouteNext(pid, 'ship'); await goldSettled(); }
       return;
     }
   } finally {
@@ -7438,6 +7495,7 @@ function phaseText(){
   const p = G.players[G.turn];
   if(G.phase === 'over') return '決着';
   if(G.phase === 'order') return `順番決め — ${p.name}が振る`;
+  if(G.phase === 'ports') return `港の配置 — ${p.name}が港を置く`;
   if(G.explore){ const t = phaseTextX(p); if(t) return t; }
   if(isSetup()){
     const n = G.setupStep + 1;
@@ -7569,6 +7627,13 @@ function renderActions(){
     return;
   }
 
+  if(G.phase === 'ports' || mustPlacePort(me)){
+    // 置き終えるまで、ほかのことはできない
+    if(G.mode !== 'portPlace'){ G.mode = 'portPlace'; showPickables(); }
+    btn('港を置く', PORT_JA8[me.portsHeld[0]], () => { render(); showHint('光る海岸から選ぶ'); }, {primary:true, active:true});
+    return;
+  }
+
   if(isSetup()){
     if(G.setupNeeds === 'settlement'){
       btn('開拓地を置く', '', () => { G.mode = 'settlement'; render(); showHint('光る地点から選ぶ'); },
@@ -7582,6 +7647,16 @@ function renderActions(){
           {primary:G.mode === 'ship', active:G.mode === 'ship',
            disabled:!validShipSpots(me.id).length});
     }
+    return;
+  }
+
+  // 街道建設カードの分を置き終えるまでは、ほかのことをしない
+  if(G.freeRoads > 0 && (G.phase === 'roll' || G.phase === 'action')){
+    btn('街道を置く', '無償', () => { G.mode = 'road'; render(); showHint('光る辺から選ぶ'); },
+        {primary:G.mode !== 'ship', active:G.mode === 'road', disabled:!(me.stock.road > 0 && validRoadSpots(me.id).length)});
+    if(hasSea()) btn('船を置く', '無償', () => { G.mode = 'ship'; render(); showHint('光る海の辺から選ぶ'); },
+        {primary:G.mode === 'ship', active:G.mode === 'ship', disabled:!(me.stock.ship > 0 && validShipSpots(me.id).length)});
+    btn('ここまで', `残り${G.freeRoads}本`, () => { G.freeRoads = 0; G.mode = null; render(); });
     return;
   }
 
@@ -8003,7 +8078,9 @@ function renderDev(){
 }
 
 // 資源を選ばせる（収穫は2枚、独占は1種）
-function pickResources(title, text, count, filter){
+/* opt.max(r)＝その資源を選べる上限（銀行の残りや手札の枚数）、opt.stock＝上限の枚数も見せる、opt.cancel＝取り消しボタンの文字 */
+function pickResources(title, text, count, filter, opt = {}){
+  const cap = r => opt.max ? Math.min(count, opt.max(r)) : count;
   return new Promise(resolve => {
     const picks = [];
     const draw = () => {
@@ -8012,12 +8089,12 @@ function pickResources(title, text, count, filter){
         if(filter && !filter(r)) return;
         const n = picks.filter(x => x === r).length;
         const b = document.createElement('button');
-        b.textContent = `${RES_ICON[r]} ${RES_JA[r]}` + (n ? ` ×${n}` : '');
+        b.textContent = `${RES_ICON[r]} ${RES_JA[r]}` + (opt.stock ? ` ${n}/${opt.max(r)}` : n ? ` ×${n}` : '');
         if(n) b.classList.add('on');
         /* 押すたびに 選ぶ → （まだ枠があれば）もう1枚 → 外す と巡る。
            選んだ札をもう一度押せば外せる。同じ資源を2枚取ることもできる */
         b.onclick = () => {
-          if(n && (picks.length >= count || n >= count)){
+          if(n && (picks.length >= count || n >= cap(r))){
             for(let i = picks.length - 1; i >= 0; i--) if(picks[i] === r) picks.splice(i, 1);
           } else if(picks.length < count){
             picks.push(r);
@@ -8031,6 +8108,7 @@ function pickResources(title, text, count, filter){
       $('pickSum').textContent = picks.length
         ? picks.map(r => RES_JA[r]).join('・')
         : `あと${count}枚`;
+      if(picks.length && picks.length < count) $('pickSum').textContent += `（あと${count - picks.length}枚）`;
       $('pickOk').disabled = picks.length !== count;
     };
     const close = v => {
@@ -8040,6 +8118,7 @@ function pickResources(title, text, count, filter){
     };
     $('pickTitle').textContent = title;
     $('pickText').textContent = text;
+    $('pickCancel').textContent = opt.cancel || 'やめる';
     draw();
     $('pickOk').onclick = () => close(picks.slice());
     $('pickCancel').onclick = () => { picks.length = 0; draw(); close(null); };
@@ -8074,22 +8153,25 @@ async function useDev(p, type){
       return;                       // 続きは盤面のクリックで進む
     }
     if(type === 'road'){
-      const spots = validRoadSpots(p.id);
-      if(!spots.length || p.stock.road === 0){ showHint('敷ける街道がない'); return; }
+      // 航海者では街道2本・船2隻・1本ずつのどれでもよい
+      if(!freeRouteSpots(p.id).length){ showHint(hasSea() ? '置ける街道も船もない' : '敷ける街道がない'); return; }
       removeDev(p, card);
       p.devPlayed = true;
-      G.freeRoads = Math.min(2, p.stock.road);
+      G.freeRoads = Math.min(2, p.stock.road + (hasSea() ? p.stock.ship : 0));
+      const what = hasSea() ? '街道か船' : '街道';
       log(`${p.name}が街道建設を使った`);
-      await showDevPlay(p, 'road', `街道を${G.freeRoads}本、無償で敷く`);
-      G.mode = 'road';
+      await showDevPlay(p, 'road', `${what}を${G.freeRoads}本、無償で置く`);
+      G.mode = freeRouteMode(p.id);
       G.busy = prevBusy;
       render();
-      showHint(`街道を${G.freeRoads}本、無償で敷ける`);
+      showHint(`${what}を${G.freeRoads}本、無償で置ける`);
       return;
     }
     if(type === 'plenty'){
-      const picks = await pickResources('収穫', '好きな資源を、2枚。', 2,
-                                        r => G.bank[r] > 0);
+      const left = Math.min(2, RES.reduce((n, r) => n + G.bank[r], 0));
+      if(!left){ showHint('交易所に資源がない'); return; }
+      const picks = await pickResources('収穫', `好きな資源を、${left}枚。`, left,
+                                        r => G.bank[r] > 0, {max: r => G.bank[r]});
       if(!picks){ return; }
       removeDev(p, card);
       p.devPlayed = true;
@@ -8168,16 +8250,12 @@ function renderNego(){
   const pickTarget = (NEGO.depth || 0) > 0;
   to.style.display = pickTarget ? '' : 'none';
   if(pickTarget)
-  // 盤面と同じ 左上/右上/左下/右下 の並びで置く
-  ['tl','tr','bl','br'].forEach(k => {
-    const p = G.players.find(x => seatOf(x.id) === k);
-    if(!p){
-      const d = document.createElement('div');
-      d.className = 'empty';
-      to.appendChild(d);
-      return;
-    }
+  // 盤面と同じ 左上/右上/左下/右下 に置く。席の位置は端末ごとに違うので、並べる順は席番号のままにして、
+  // 置き場所だけを変える（ネット対戦は「何番目のボタンか」で操作を伝えるため、順が違うと盤が食い違う。2026-12-24）
+  G.players.forEach(p => {
+    const at = ['tl','tr','bl','br'].indexOf(seatOf(p.id));
     const b = document.createElement('button');
+    b.style.gridArea = `${1 + (at >> 1)} / ${1 + at % 2}`;
     b.innerHTML = `<span class="sw" style="background:${p.css}"></span>` +
                   `<span class="who" style="color:${P_TXT[p.id]}">${p.name}</span>`;
     if(p.id === meId){
@@ -8189,6 +8267,13 @@ function renderNego(){
       b.onclick = () => { NEGO.to = p.id; renderNego(); };
     }
     to.appendChild(b);
+  });
+  if(pickTarget) ['tl','tr','bl','br'].forEach((k, at) => {       // 人がいない席の枠
+    if(G.players.some(p => seatOf(p.id) === k)) return;
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.style.gridArea = `${1 + (at >> 1)} / ${1 + at % 2}`;
+    to.appendChild(d);
   });
   if(others.length <= 1 && NEGO.to === 'all') NEGO.to = others[0].id;
   const target = NEGO.to === 'all' ? null : G.players[NEGO.to];
@@ -8563,16 +8648,18 @@ const OPTS = {
                    if(v === scenarioOf().exp) return;
                    CFG.scenario = Object.keys(SCENARIOS).find(k => SCENARIOS[k].exp === v);
                    CFG.vp = scenarioOf().vp;
+                   if(CFG.board === 'shape') CFG.board = 'random';
                  }},
   // シナリオは選んだ拡張の中だけ並べる。変えたら目標点をそのシナリオの公式の値に戻す
   optScenario: {key:'scenario',
                 items:() => Object.entries(SCENARIOS).filter(([, s]) => s.exp === scenarioOf().exp).map(([k, s]) => [k, s.name]),
-                onChange: () => { CFG.vp = scenarioOf().vp; }},
+                onChange: () => { CFG.vp = scenarioOf().vp; if(CFG.board === 'shape') CFG.board = 'random'; }},
   optCount: {key:'count', items:[[3,'3人'],[4,'4人']]},
   // 目標点の選択肢はシナリオの公式値の前後。自由入力も置く
   optVp:    {key:'vp',       items:() => scenarioOf().vpItems.map(n => [n, n + '点']), free:{min:3, max:30, unit:'点'}},
   // 島の地形／島の並び。地形と数字はどちらを選んでも毎回並べ替える
-  optBoard: {key:'board',    items:() => [['random','ランダム'], ['fixed', scenarioOf().boardFixed]]},
+  optBoard: {key:'board',    items:() => [['random','ランダム'], ['fixed', scenarioOf().boardFixed],
+                                               ...(CFG.scenario === 'shores' ? [['shape','島の形も']] : [])]},
   optSpeed: {key:'speed',    live:true, items:[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']]},
   optSound: {key:'sound',    live:true, items:[[1,'鳴らす'],[0,'鳴らさない']]},
   optInvert: {key:'invertY', live:true, items:[[1,'逆にする'],[0,'標準']]},
@@ -11472,11 +11559,24 @@ function seaFrame(cells){
   return sea;
 }
 
+/* 枠の内側（タイルを並べる所）。7段で、横は a・a+1・a+2・a+1・a+2・a+1・a 枚。
+   a は 4（35枚）・5（42枚）・6（49枚）で、公式の枚数表の合計と一致する。q0 は上の段の左端 */
+function frameInside(q0, a){
+  const out = [], c = q0 + (a - 1) / 2;
+  [a, a + 1, a + 2, a + 1, a + 2, a + 1, a].forEach((len, r) => {
+    for(let i = 0; i < len; i++) out.push([c - (len - 1) / 2 - r / 2 + i, r]);
+  });
+  return out;
+}
+const SEA8_FRAME = {shores3: [0, 4], shores4: [0, 5], four3: [-2, 4], four4: [0, 4], fog3: [-3, 5], fog4: [-2, 5],
+                    desert3: [0, 4], desert4: [0, 5], tribe: [0, 6], cloth: [0, 5], pirate: [-4, 6], wonders: [0, 6],
+                    newworld: [0, 5]};
+
 /* 新しい世界：海19・丘陵4・森林5・牧草地5・畑5・山地4 を枠の中へ無作為に置く。
-   数字は赤（6・8）が隣り合わないように入れ替える。港10枚は1辺ずつ空けて海岸へ */
+   数字は赤（6・8）が隣り合わないように入れ替える。港10枚は伏せた山にして、始まってから1人ずつ置く（portSetup）。
+   海賊と盗賊は枠の上（左と右）から始め、初めて動かしたときに盤へ入る */
 function newWorldLayout(){
-  const cells = [];
-  for(let r = 0; r < 6; r++) for(let i = 0; i < 7; i++) cells.push([i - Math.floor(r / 2) - 3, r - 3]);
+  const cells = frameInside(...SEA8_FRAME.newworld);
   const tiles = shuffle([...Array(19).fill('sea'), ...Array(4).fill('hills'), ...Array(5).fill('forest'),
                          ...Array(5).fill('pasture'), ...Array(5).fill('fields'), ...Array(4).fill('mountains')]);
   const land = [], sea = [];
@@ -11486,25 +11586,8 @@ function newWorldLayout(){
   fixRedNumbers(land);
   const all = [...land.map(c => [c[0], c[1]]), ...sea];
   const frame = seaFrame(all);
-  const isLandAt = new Set(land.map(c => axKey(c[0], c[1])));
-  const NB = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
-  const cand = [];
-  land.forEach(([q, r]) => NB.forEach(([dq, dr], s) => { if(!isLandAt.has(axKey(q + dq, r + dr))) cand.push([q, r, s]); }));
-  shuffle(cand);
-  const types = shuffle([...PORT_RES, 'any', 'any', 'any', 'any', 'any']);
-  const ports = [], usedCorner = new Set();
-  const cornerKeys = (q, r, s) => {
-    const c = hexCorners(q, r);
-    return [c[s], c[(s + 1) % 6]].map(p => key(p.x, p.z));
-  };
-  for(const [q, r, s] of cand){
-    if(ports.length >= types.length) break;
-    const ks = cornerKeys(q, r, s);
-    if(ks.some(k => usedCorner.has(k))) continue;
-    ks.forEach(k => usedCorner.add(k));
-    ports.push([q, r, s, types[ports.length]]);
-  }
-  return {land, fog: [], sea: [...sea, ...frame], ports, edges: {}, verts: {}, pirate: null, robber: null, strip: [], path: []};
+  return {land, fog: [], sea: [...sea, ...frame], ports: [], portStack: shuffle([...PORT_RES, 'any', 'any', 'any', 'any', 'any']),
+          edges: {}, verts: {}, pirate: [-3, 3], robber: [4, 3], strip: [], path: []};
 }
 // 赤い数字が隣り合わないよう、黒い数字と入れ替える
 // grp があれば、同じ組の中だけで入れ替える（組の無いタイルは動かさない）
@@ -11539,6 +11622,8 @@ function sea8Variable(sc, lay){
                                 idx((c, i) => c[2] !== 'desert' && (comp[i] !== big || strip.has(axKey(c[0], c[1]))))];
   else if(sc === 'wonders') groups = [idx((c, i) => comp[i] === big && c[2] !== 'desert')];
   else if(sc === 'tribe' || sc === 'cloth') groups = [idx(c => !!c[3])];
+  // 島を求めて：本島と小島は別々に混ぜる。本島の砂漠（4人用）も一緒に混ぜ、数字は砂漠を飛ばして置く（p.5）
+  else if(sc === 'shores') groups = [idx((c, i) => comp[i] === big), idx((c, i) => comp[i] !== big)];
   else groups = [idx(c => c[2] !== 'desert')];
   const low = [2, 3, 11, 12];
   const extra = sc === 'four' ? c => (c[2] === 'forest' || c[2] === 'pasture') && low.includes(c[3])
@@ -11551,8 +11636,8 @@ function sea8Variable(sc, lay){
   groups.forEach((g, k) => g.forEach(i => { grp[i] = k; }));
   for(let t = 0; t < 60; t++){
     groups.forEach(g => {
-      const ty = shuffle(g.map(i => land[i][2])), nu = shuffle(g.map(i => land[i][3]));
-      g.forEach((i, k) => { land[i][2] = ty[k]; land[i][3] = nu[k]; });
+      const ty = shuffle(g.map(i => land[i][2])), nu = shuffle(g.map(i => land[i][3]).filter(Boolean));
+      g.forEach((i, k) => { land[i][2] = ty[k]; land[i][3] = ty[k] === 'desert' ? null : nu.pop(); });
     });
     const ok = sc === 'fog' ? true : fixRedNumbers(land, extra, grp);
     if(ok && (!extra || !land.some(c => c[3] && extra(c)))) break;
@@ -11561,9 +11646,9 @@ function sea8Variable(sc, lay){
   const pt = shuffle(lay.ports.map(p => p[3]));
   lay.ports.forEach((p, i) => { p[3] = pt[i]; });
   // 盗賊：12の地形か砂漠
-  if(['four', 'fog', 'cloth'].includes(sc)){
-    const twelve = land.find(c => c[3] === 12);
-    if(twelve) lay.robber = [twelve[0], twelve[1]];
+  if(['four', 'fog', 'cloth', 'shores'].includes(sc)){
+    const at = (sc === 'shores' && land.find(c => c[2] === 'desert')) || land.find(c => c[3] === 12);
+    if(at) lay.robber = [at[0], at[1]];
   }
 }
 
@@ -11577,10 +11662,12 @@ function buildSea8Board(){
   lay.land.forEach(([q, r, type, num]) => cells.push({q, r, type, number: type === 'desert' ? null : (num || null), strip: strip.has(axKey(q, r))}));
   lay.fog.forEach(([q, r]) => cells.push({q, r, type: 'fog', hidden: true, number: null}));
   lay.sea.forEach(([q, r]) => cells.push({q, r, type: 'sea', number: null}));
+  const inner = new Set(frameInside(...SEA8_FRAME[sc === 'newworld' ? sc : sea8MapKey(sc, n)]).map(c => axKey(c[0], c[1])));
   const hexes = cells.map((c, i) => {
     const p = hexCenter(c.q, c.r);
     return {id: i, q: c.q, r: c.r, x: p.x, z: p.z, type: c.type, island: null, land: !c.hidden && c.type !== 'sea',
             hidden: !!c.hidden, area: c.hidden ? 'fog' : undefined, strip: !!c.strip,
+            frame: c.type === 'sea' && !inner.has(axKey(c.q, c.r)),
             number: c.number, robber: false, pirate: false, vertices: []};
   });
   const at = new Map(hexes.map(h => [axKey(h.q, h.r), h]));
@@ -11663,6 +11750,7 @@ function buildSea8Board(){
   if(robberHex) robberHex.robber = true;
   const pirHex = hexAt(lay.pirate);
   if(pirHex) pirHex.pirate = true;
+  if(lay.portStack){ X.portStack = lay.portStack; X.portTurn = 0; }
   if(lay.hidden){
     X.fogTiles = shuffle(Object.entries(lay.hidden.tiles).flatMap(([t, k]) => Array(k).fill(t)));
     X.fogNums = shuffle([...lay.hidden.numbers]);
@@ -11715,7 +11803,8 @@ function sea8Refresh(B){
   edges.forEach(e => {
     const hs = e.hexes.map(i => hexes[i]);
     e.canRoad = hs.some(h => h.land);
-    e.canShip = hs.some(h => !h.land && !h.hidden);
+    // 船は海タイルの辺に置く。枠どうしの間と枠の外側は通れない（陸と枠の境は通れる）
+    e.canShip = hs.some(h => !h.land && !h.hidden) && hs.some(h => !h.frame);
   });
   if(!B) G.islands = [...new Set(hexes.filter(h => h.land).map(h => h.island))];
 }
@@ -11729,6 +11818,8 @@ function initSea8State(){
     p.line = []; p.lineVerts = []; p.lineEnd = null; p.pastBeach = false; p.fortressTaken = false;
   });
   if(sc === 'cloth') G.clothSupply = 10;
+  // 忘れられた部族：発展カード4枚は、始める前に山の上から取り分けて島の縁に伏せておく
+  if(sc === 'tribe') Object.values(G.sea8.items).forEach(it => { if(it.kind === 'dev') it.card = G.deck.pop(); });
   if(sc === 'wonders') G.wonderOwner = {};
   if(sc === 'pirates') pirInit();
 }
@@ -11820,7 +11911,7 @@ function sea8After(kind, id, pid){
   if(sc === 'cloth') G.players.forEach(o => clothRoutes(o.id));
   if(sc === 'pirates' && kind === 'ship'){
     const e = G.edges[id];
-    if(!p.line.includes(id) && pirLineStep(e, p)) pirPushLine(e, p);
+    if(!p.line.includes(id) && pirLineStep(e, p, id)) pirPushLine(e, p);
   }
 }
 function sea8EndTurn(p){
@@ -11854,7 +11945,10 @@ function cpuGoldPicks(p, n){
 async function sea8GiveGold(p, n, why){
   let picks = null;
   // 手番でない人にも選ばせる（金の川）。ネット対戦ではその人の端末に出す
-  if(!p.cpu) picks = await netAskAs(p, () => pickResources(why, `好きな資源を${n}枚選ぶ。`, n, r => G.bank[r] > 0));
+  n = Math.min(n, RES.reduce((s, r) => s + G.bank[r], 0));
+  if(!n) return;
+  if(!p.cpu) picks = await netAskAs(p, () => pickResources(why, `${p.name}：好きな資源を${n}枚選ぶ。`, n, r => G.bank[r] > 0,
+                                                          {max: r => G.bank[r], cancel: 'おまかせ'}));
   if(!picks) picks = cpuGoldPicks(p, n);
   const got = {};
   picks.forEach(r => { if(G.bank[r] > 0){ G.bank[r]--; p.res[r]++; got[r] = (got[r] || 0) + 1; } });
@@ -11878,6 +11972,11 @@ async function sea8Produce(total){
 }
 
 /* --- 霧の島 ------------------------------------------------- */
+// 霧から金の川が出たときの「好きな1枚」。人が選び終わるまで、船や街道を置いた側が待つ
+let goldAsk = null;
+async function goldSettled(){
+  while(goldAsk){ const a = goldAsk; await a; if(goldAsk === a) goldAsk = null; }
+}
 function fogRevealAround(eId, pid){
   const list = [];
   G.edges[eId].v.forEach(vi => G.vertices[vi].hexes.forEach(i => {
@@ -11901,7 +12000,7 @@ function fogReveal(h, pid){
     if(r && G.bank[r] > 0){
       p.res[r]++; G.bank[r]--;
       flyBetween([{res: r, n: 1, from: 'bank', to: p.id}]);
-    } else if(type === 'gold') sea8GiveGold(p, 1, '霧の中の金の川');
+    } else if(type === 'gold') goldAsk = goldSettled().then(() => sea8GiveGold(p, 1, '霧の中の金の川'));
   }
   sfx('reveal');
   revealHexMesh(h);
@@ -11920,26 +12019,57 @@ function tribeCollect(eId, pid){
     log(`${p.name}が勝利点の札を拾った`);
     showAward(p, '🎖️', `${p.name} 勝利点の札 +1点`);
   } else if(it.kind === 'dev'){
-    if(G.deck.length){
-      p.dev.push({type: G.deck.pop(), fresh: true});
-      log(`${p.name}が発展カードを拾った`);
-      flyDevCard(pid);
-    } else log(`${p.name}が拾った発展カードは山に残っていなかった`);
+    p.dev.push({type: it.card, fresh: true});
+    log(`${p.name}が発展カードを拾った`);
+    flyDevCard(pid);
   } else {
     p.portsHeld.push(it.type);
     log(`${p.name}が港（${PORT_JA8[it.type]}）を拾った`);
   }
 }
-// 自分の海岸の開拓地の隣。港どうしは角を共有しない（1辺空ける）
-function tribePortSpots(pid){
+// 港を置ける海岸。港どうしは角を共有しない（1辺空ける）
+function coastPortSpots(){
   const used = new Set();
   G.ports.forEach(pt => G.edges[pt.edge].v.forEach(v => used.add(v)));
   return G.edges.filter(e => {
     const hs = e.hexes.map(i => G.hexes[i]);
-    if(!(hs.some(h => h.land) && hs.some(h => !h.land && !h.hidden))) return false;
-    if(e.v.some(v => used.has(v))) return false;
-    return e.v.some(vi => { const b = G.vertices[vi].building; return b && b.owner === pid; });
+    return hs.some(h => h.land) && hs.some(h => !h.land && !h.hidden) && !e.v.some(v => used.has(v));
   }).map(e => e.id);
+}
+// 部族で拾った港は、自分の海岸の開拓地の隣だけ
+function tribePortSpots(pid){
+  return coastPortSpots().filter(ei => G.edges[ei].v.some(vi => {
+    const b = G.vertices[vi].building;
+    return b && b.owner === pid;
+  }));
+}
+const portSpotsNow = pid => G.phase === 'ports' ? coastPortSpots() : tribePortSpots(pid);
+// 部族で拾った港は、置ける所があればすぐに置く
+const mustPlacePort = p => G.seaSc === 'tribe' && (G.phase === 'action' || G.phase === 'roll') &&
+  p.portsHeld.length > 0 && tribePortSpots(p.id).length > 0;
+/* 新しい世界：初期配置の前に、1人1枚ずつ順に伏せた山から港を引き、海岸へ置く */
+async function portSetup(){
+  const game = G, X = G.sea8;
+  while(X.portStack.length && coastPortSpots().length){
+    const p = G.players[G.order[X.portTurn++ % G.order.length]];
+    G.turn = p.id;
+    p.portsHeld.push(X.portStack.pop());
+    if(!p.cpu){
+      if(NET.on) await passDevice(p);
+      G.mode = 'portPlace';
+      render();
+      showHint(`${p.name}が引いた港は${PORT_JA8[p.portsHeld[0]]}。置く海岸を選ぶ`);
+      return;
+    }
+    render();
+    await wait(300);
+    if(G !== game) return;
+    const spots = coastPortSpots();
+    placePortAt(spots[Math.floor(rng() * spots.length)], p.id);
+  }
+  G.phase = 'setup';
+  G.turn = G.order[0];
+  await beginSetup();
 }
 function placePortAt(eId, pid){
   const p = G.players[pid];
@@ -11969,7 +12099,8 @@ function tribeAutoPorts(p){
 }
 
 /* --- カタンに布を ------------------------------------------- */
-// 村から自分の街道・船をたどって自分の建物に着けば交易が結ばれる。相手の建物では途切れる
+// 村から自分の船をたどって自分の建物に着けば交易が結ばれる。相手の建物では途切れる。
+// 街道と船は自分の建物でしかつながらないので、村から続く道筋は船だけになる
 function routeToBuilding(start, pid){
   const seen = new Set([start]), stack = [start];
   while(stack.length){
@@ -11979,7 +12110,7 @@ function routeToBuilding(start, pid){
     if(b && b.owner !== pid && v !== start) continue;
     G.vertices[v].edges.forEach(ei => {
       const e = G.edges[ei];
-      if(e.road !== pid && e.ship !== pid) return;
+      if(e.ship !== pid) return;
       const nx = e.v.find(x => x !== v);
       if(!seen.has(nx)){ seen.add(nx); stack.push(nx); }
     });
@@ -12050,16 +12181,19 @@ function askChoice(title, text, options){
 }
 
 /* --- 海賊の島 ----------------------------------------------- */
-// 船で進める交差点のつながりで、目的の交差点までの辺の数（船や海賊は無視する）
-function shipDist(target){
+/* 船で進める交差点のつながりで、目的の交差点までの辺の数。
+   もう駒のある辺と、相手の建物の先は通れないものとして数える（塞がれたら、残りの中でいちばん短い道筋になる）。
+   free＝今置いたばかりの船の辺（その船が無いものとして数える）。海賊は動くので無視する */
+function shipDist(target, pid, free){
   const d = new Array(G.vertices.length).fill(Infinity);
   d[target] = 0;
   const q = [target];
   for(let i = 0; i < q.length; i++){
-    const v = q[i];
+    const v = q[i], b = G.vertices[v].building;
+    if(b && b.owner !== pid && v !== target) continue;
     G.vertices[v].edges.forEach(ei => {
       const e = G.edges[ei];
-      if(!e.canShip) return;
+      if(!e.canShip || (ei !== free && (e.ship !== null || e.road !== null))) return;
       const nx = e.v.find(x => x !== v);
       if(d[nx] === Infinity){ d[nx] = d[v] + 1; q.push(nx); }
     });
@@ -12084,33 +12218,35 @@ function pirInit(){
     p.stock.settlement--;                     // 砦の下に置く自分の開拓地
     p.beach = X.beach[k];
     p.fortressV = X.fortress[k];
-    p.distBeach = shipDist(p.beach);
-    p.distFort = shipDist(p.fortressV);
-    if(pirLineStep(e, p)) pirPushLine(e, p);
+  });
+  // 全員の開拓地と最初の船を並べ終えてから、航路の1隻目にする
+  G.players.forEach((p, i) => {
+    pirPushLine(G.edges[X.startShip[pos[i]]], p);
   });
   // 発展カード：3人戦は勝利点カードを抜く。4人戦は騎士として扱う
   G.deck = G.deck.filter(c => c !== 'vp' || n === 4).map(c => c === 'vp' ? 'knight' : c);
 }
-const pirTarget = p => p.pastBeach ? p.distFort : p.distBeach;
+const pirTarget = (p, free) => shipDist(p.pastBeach ? p.fortressV : p.beach, p.id, free);
 // 西へ伸ばす1本の航路の次の1辺か（枝分かれなし・最短の道筋だけ）
-function pirLineStep(e, p){
-  if(!p.distBeach || p.lineEnd === p.fortressV) return false;
-  const D = pirTarget(p);
+function pirLineStep(e, p, free){
+  if(p.beach === undefined || p.lineEnd === p.fortressV) return false;
+  if(p.line.length ? !e.v.includes(p.lineEnd) : !e.v.some(v => { const b = G.vertices[v].building; return b && b.owner === p.id; })) return false;
+  const D = pirTarget(p, free);
   if(!p.line.length){
     return e.v.some(v0 => {
       const b = G.vertices[v0].building, v1 = e.v.find(x => x !== v0);
       return b && b.owner === p.id && G.vertices[v0].island === 'main' && D[v0] < Infinity && D[v1] === D[v0] - 1;
     });
   }
-  if(!e.v.includes(p.lineEnd)) return false;
   const v1 = e.v.find(x => x !== p.lineEnd);
-  // ふつうは1辺ずつ近づく道だけ。相手の船などで塞がれて手が止まったら、遠ざからない辺も許す
-  if(G.sinceBuild >= 12) return D[v1] <= D[p.lineEnd];
-  return D[v1] === D[p.lineEnd] - 1;
+  return D[p.lineEnd] < Infinity && D[v1] === D[p.lineEnd] - 1;
 }
 function pirPushLine(e, p){
-  const D = pirTarget(p);
-  const end = p.line.length ? e.v.find(x => x !== p.lineEnd) : (D[e.v[0]] < D[e.v[1]] ? e.v[0] : e.v[1]);
+  const D = pirTarget(p, e.id);
+  const own = v => { const b = G.vertices[v].building; return !!b && b.owner === p.id; };
+  // 1隻目は、自分の建物のある側から出る
+  const end = p.line.length ? e.v.find(x => x !== p.lineEnd)
+    : own(e.v[0]) !== own(e.v[1]) ? e.v.find(v => !own(v)) : (D[e.v[0]] < D[e.v[1]] ? e.v[0] : e.v[1]);
   p.line.push(e.id);
   p.lineVerts.push(end);
   p.lineEnd = end;
@@ -12305,14 +12441,8 @@ function sea8PhaseButtons(btn, me){
 }
 function sea8Buttons(btn, me){
   const pid = me.id;
-  if(G.seaSc === 'tribe' && me.portsHeld.length){
-    const spots = tribePortSpots(pid);
-    btn(`港を置く（${me.portsHeld.length}枚）`, spots.length ? PORT_JA8[me.portsHeld[0]] : '置ける海岸なし', () => {
-      G.mode = G.mode === 'portPlace' ? null : 'portPlace';
-      render();
-      if(G.mode) showHint('自分の海岸の開拓地の隣の辺を選ぶ');
-    }, {disabled: !spots.length, active: G.mode === 'portPlace'});
-  }
+  // 置ける海岸があるときは renderActions が先に置かせる。ここに来るのは置ける所が無いときだけ
+  if(G.seaSc === 'tribe' && me.portsHeld.length) btn(`港（${me.portsHeld.length}枚）`, '置ける海岸なし', () => {}, {disabled: true});
   if(G.seaSc === 'wonders'){
     if(!me.wonder){
       const ok = Object.keys(WONDERS).filter(k => G.wonderOwner[k] === undefined && wonderReqOK(k, pid));
@@ -12332,7 +12462,7 @@ function sea8Buttons(btn, me){
 }
 function sea8Pickables(mk, pid){
   if(G.mode !== 'portPlace') return false;
-  tribePortSpots(pid).forEach(ei => {
+  portSpotsNow(pid).forEach(ei => {
     const e = G.edges[ei], a = G.vertices[e.v[0]], b = G.vertices[e.v[1]];
     mk((a.x + b.x) / 2, .32, (a.z + b.z) / 2, .14, {kind: 'portEdge', id: ei, seg: segOf(a, b, .32)}, 0xffd36b);
   });
@@ -12341,8 +12471,9 @@ function sea8Pickables(mk, pid){
 async function sea8HandlePick(d, pid){
   if(G.mode === 'portPlace' && d.kind === 'portEdge'){
     placePortAt(d.id, pid);
-    const p = G.players[pid];
-    G.mode = p.portsHeld.length && tribePortSpots(pid).length ? 'portPlace' : null;
+    if(G.phase === 'ports'){ G.mode = null; render(); await portSetup(); return true; }
+    G.mode = mustPlacePort(G.players[pid]) ? 'portPlace' : G.freeRoads > 0 ? freeRouteMode(pid) : null;
+    if(!G.mode) G.freeRoads = 0;
     render();
     return true;
   }
@@ -12912,14 +13043,25 @@ function netMarkRoads(){
   if(NETX.g !== G){ NETX.g = G; NETX.roads = new Set(); }
   G.edges.forEach(e => { if(e.road !== null && e.road !== undefined) NETX.roads.add(e.id); });
 }
+const net3D = o => !!(o && typeof o === 'object' &&
+  (o.isObject3D || o.isMaterial || o.isTexture || o.isBufferGeometry || o.isVector3 || o.isQuaternion || o.isColor));
 function netPlain(k, v){
   if(k === 'road' && NETX.g === G && this.canRoad !== undefined && NETX.roads.has(this.id)) return undefined;
   /* 交差点の座標・隣接、辺の端点は盤を作ったときから変わらず、全端末で同じ。指紋から外して軽くする */
   if(k === 'x' || k === 'z' || k === 'adj' || k === 'edges'){ if(this.adj && this.edges && this.building !== undefined) return undefined; }
   else if(k === 'v'){ if(this.canRoad !== undefined && this.road !== undefined) return undefined; }
-  const o = this[k];
-  if(o && typeof o === 'object' &&
-     (o.isObject3D || o.isMaterial || o.isTexture || o.isBufferGeometry || o.isVector3 || o.isQuaternion || o.isColor)) return undefined;
+  if(net3D(this[k])) return undefined;
+  /* three.js の物は、この関数が除く前に toJSON で形や絵柄まで丸ごと文字にされる（1回0.3秒ほど固まる）。
+     親の側で先に外した写しを渡して、変換そのものを起こさせない。出力は外さない場合と同じ */
+  if(v && typeof v === 'object'){
+    if(Array.isArray(v)) return v.some(net3D) ? v.map(x => net3D(x) ? null : x) : v;
+    const ks = Object.keys(v);
+    if(ks.some(n => net3D(v[n]))){
+      const c = {};
+      ks.forEach(n => { if(!net3D(v[n])) c[n] = v[n]; });
+      return c;
+    }
+  }
   return v;
 }
 function netState(){ return JSON.stringify(G, netPlain); }
