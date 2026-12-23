@@ -1,0 +1,101 @@
+/* 窓：閉じるは右上の×。長い窓でも、いつも見える所に残す */
+.modal .x{position:sticky;top:-.5rem;float:right;z-index:3;width:2.75rem;height:2.75rem;margin:-.7rem -.7rem 0 .3rem;padding:0;
+  display:grid;place-items:center;font-size:0;background:var(--panel-solid);border-color:transparent;box-shadow:none;}
+.modal .x::before{content:"×";font-size:1.6rem;line-height:1;color:var(--sand);}
+.modal button:not(.x){min-height:2.5rem;align-items:center;}
+.modal .seg.mini button{min-height:2.1rem;}
+.modal .stepper button{min-height:0;width:2.1rem;height:2.1rem;}
+.modal p{font-size:.86rem;}
+.modal p:empty{display:none;}
+.opt > label,.optrow > label,.picklabel{font-size:.78rem;}
+.devcard .d,.reply .ans{font-size:.8rem;}
+.pickrow button .nm,.pickrow button .ct{font-size:.74rem;}
+#pickRes button{padding-left:.15rem;padding-right:.15rem;}
+
+/* 字は11px を下回らせない */
+.res .nm{font-size:clamp(.69rem,1.2vw,.8rem);}
+.seat{font-size:clamp(.8rem,1.55vw,.95rem);}
+.seat .row2{font-size:.72rem;}
+#logline{font-size:clamp(.74rem,1.4vw,.92rem);}
+#actions .cost{font-size:.75rem;}
+#hint{bottom:calc(var(--seatBottom,8rem) + 4.4rem);z-index:13;font-size:clamp(.84rem,1.6vw,.95rem);}
+
+/* 操作の並び。数が変わっても枠の高さを変えない（席と盤が上下に動かないように） */
+#actions{grid-template-columns:repeat(4,minmax(0,1fr));}
+#actions[data-n="1"]{grid-template-columns:1fr;}
+#actions[data-n="2"]{grid-template-columns:1fr 1fr;}
+#actions[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr));}
+@media (min-height:501px){
+  #actions{min-height:7rem;align-content:center;}
+  #actions button{min-height:3rem;}
+}
+@media (max-width:719px) and (min-height:501px){
+  #actions{gap:.3rem;}
+  #actions button{align-items:center;text-align:center;padding:.25rem .1rem;font-size:.8rem;line-height:1.2;}
+  #actions[data-n="1"] button,#actions[data-n="2"] button{font-size:.98rem;min-height:3.5rem;}
+  .res{min-width:3.2rem;}
+}
+@media (min-width:900px) and (min-height:501px){
+  #bottom{display:flex;align-items:center;gap:1rem;width:min(74rem,calc(100% - 1.4rem));}
+  #hand{flex:none;margin:0;flex-wrap:nowrap;}
+  #actions,#netWait{flex:1;min-width:0;}
+}
+@media (max-height:500px) and (min-width:560px){
+  #actions{min-height:4.95rem;align-content:center;grid-template-columns:repeat(4,minmax(0,1fr));}
+  #actions button{min-height:2.35rem;font-size:.75rem;}
+  #setupModal h2{text-align:center;}
+}
+
+/* 言葉の途中で折らない（src/phrase.js） */
+.jw{white-space:nowrap!important;}
+.jw wbr{white-space:normal!important;}
+.jw wbr.w2,.jw wbr.w3{display:none;}
+.jw2 wbr.w2,.jw3 wbr.w3{display:inline;}
+#actions button.primary.active{background:linear-gradient(180deg,#eadfc0,#d3c196);color:#152227;border-color:#e6d9b6;}
+#actions button.quick{justify-content:center;align-items:center;}
+#actions button.quick.active{background:rgba(217,164,65,.24);border-color:var(--gold);color:var(--ink);}
+
+/* 相手のひとこと */
+#talk{position:fixed;z-index:12;max-width:min(13.5rem,46vw);padding:.5rem .75rem;border-radius:.7rem;background:#f5ecd3;color:#2a2015;
+  border-left:4px solid var(--pc);font-size:.86rem;line-height:1.45;box-shadow:0 .25rem .8rem rgba(2,14,22,.45);
+  opacity:0;transform:translateY(.3rem) scale(.96);transition:opacity .2s,transform .2s;pointer-events:none;}
+#talk.show{opacity:1;transform:none;}
+#talk::after{content:"";position:absolute;left:1.1rem;top:-.42rem;border:.45rem solid transparent;border-top:0;border-bottom-color:#f5ecd3;}
+#talk.r::after{left:auto;right:1.1rem;}
+#talk.up::after{top:auto;bottom:-.42rem;border:.45rem solid transparent;border-bottom:0;border-top-color:#f5ecd3;}
+
+/* 決着 */
+.er{display:grid;grid-template-columns:auto auto auto 1fr;align-items:center;gap:.1rem .5rem;padding:.32rem 0;border-top:1px solid var(--line);font-size:.86rem;}
+.er i{font-style:normal;font-family:var(--serif);font-weight:700;color:var(--cream);}
+.er .ep{justify-self:end;color:var(--sand);font-size:.78rem;}
+.er .et{grid-column:2/-1;color:var(--ink-dim);font-size:.8rem;}
+.er .eb{grid-column:2/-1;height:.42rem;margin:.12rem 0;border-radius:.21rem;background:rgba(244,241,232,.13);overflow:hidden;}
+.er .eb u{display:block;height:100%;border-radius:0 .21rem .21rem 0;}
+.er .en{grid-column:2/-1;color:var(--sand);font-size:.78rem;line-height:1.35;}
+#endMore .es{margin:.5rem 0 .3rem;}
+@media (max-height:500px) and (min-width:560px){
+  #endMore .et{display:none;}
+  #negoTable td{padding:0 .2rem;}
+  .modal .stepper button{width:2rem;height:1.8rem;}
+}
+
+/* 表紙 */
+#cover{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  padding:1.2rem 1.2rem max(2.4rem,7vh);text-align:center;transition:opacity .42s;
+  background:#0d3b52 linear-gradient(180deg,#2b7f97,#12536f 45%,#0b2f41);background-size:cover;background-position:50% 40%;}
+#cover.bye{opacity:0;pointer-events:none;}
+#cover h1{margin:0 0 auto;padding-top:9vh;font-family:var(--serif);font-weight:700;font-size:clamp(2.3rem,9vw,4.6rem);letter-spacing:.12em;
+  color:#fff8e4;text-shadow:0 2px 0 rgba(9,40,56,.55),0 0 1.6rem rgba(9,40,56,.75);white-space:nowrap;}
+#cover button{width:min(18rem,82vw);min-height:3.3rem;margin-top:.6rem;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  font-size:1.05rem;border-radius:.6rem;}
+#cover button:not(.primary){background:rgba(9,32,44,.82);}
+#cover button[hidden]{display:none;}
+#cover small{font-size:.76rem;opacity:.8;font-weight:400;}
+@media (max-height:500px){#cover h1{padding-top:3vh;}#cover button{min-height:2.7rem;}}
+/* 決着画面：背の低い画面（横向きのスマホ）では、2列にして、ボタンをいつも下に見せる */
+@media (max-height:480px){
+  #endModal .modal{width:min(94vw,40rem);max-width:none;padding-bottom:0;}
+  #endMore{display:grid;grid-template-columns:1fr 1fr;column-gap:1rem;align-items:start;}
+  #endMore > :not(.er){grid-column:1/-1;}
+  #endModal #restart,#endModal #reconfig{position:sticky;bottom:.5rem;display:inline-block;width:calc(50% - .3rem);margin:.4rem 0 .5rem;text-align:center;}
+}

@@ -613,8 +613,15 @@
     #netModal .opt{margin-bottom:.5rem;}
   }
 </style>
+<link rel="stylesheet" href="src/polish.css">
+<link rel="stylesheet" href="src/art.css">
 </head>
 <body>
+<div id="cover">
+  <h1>群島の開拓者</h1>
+  <button id="coverRe" class="primary" hidden><span>続きから</span><small></small></button>
+  <button id="coverGo" class="primary">はじめる</button>
+</div>
 <div id="canvas-wrap"></div>
 
 <div id="shell">
@@ -640,6 +647,7 @@
 </div>
 
 <div id="hint"></div>
+<div id="talk" role="status" aria-live="polite"></div>
 <div id="flyLayer"></div>
 <!-- 歯車は #shell の外に置く。中に入れると重ね順がその中で閉じ、開始画面の後ろに隠れてしまう -->
 <button id="gear" title="設定" aria-label="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54a7.3 7.3 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.73 8.48a.5.5 0 0 0 .12.61l2 1.58a7.07 7.07 0 0 0 0 1.88l-2 1.58a.5.5 0 0 0-.12.61l1.92 3.32a.5.5 0 0 0 .59.22l2.39-.96a7.3 7.3 0 0 0 1.62.94l.36 2.54a.5.5 0 0 0 .49.42h3.8a.5.5 0 0 0 .49-.42l.36-2.54a7.3 7.3 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z"/></svg></button>
@@ -707,19 +715,19 @@
       <div class="seg" id="optSound"></div>
     </div>
     <div class="opt">
-        <label>描画の速さ（fps）</label>
+        <label>動き</label>
         <div class="seg" id="optFps"></div>
       </div>
       <div class="opt">
-        <label>影（切ると軽くなる）</label>
+        <label>影</label>
         <div class="seg" id="optShadow"></div>
       </div>
       <div class="opt">
-        <label>遠くの羊・麦を粗くする</label>
+        <label>遠くの羊と麦</label>
         <div class="seg" id="optLod"></div>
       </div>
       <div class="opt">
-        <label>細かい質感（凹凸・雲の影・海面。変えたら再読み込み）</label>
+        <label>地面と海の質感</label>
         <div class="seg" id="optFine"></div>
       </div>
     <div class="opt">
@@ -754,7 +762,7 @@
 <div class="modal-bg" id="tradeModal">
   <div class="modal">
     <h2>交易所</h2>
-    <p>手持ちを渡して、必要な資源を1枚受け取る。港を持っていれば、渡す枚数が少なくて済む。</p>
+    <p>余った資源を、欲しい1枚に。港があれば安く済む。</p>
     <div class="pickgroup">
       <div class="picklabel">渡す</div>
       <div class="pickrow" id="giveRow"></div>
@@ -771,7 +779,7 @@
 <div class="modal-bg" id="negoModal">
   <div class="modal">
     <h2>開拓者との交渉</h2>
-    <p>渡す資源ともらう資源を決めて、全員に同じ条件で問いかける。受けるかは相手次第。</p>
+    <p>全員に持ちかける。乗るかどうかは、相手次第。</p>
     <div id="negoTo" class="seatgrid"></div>
     <table id="negoTable"></table>
     <div id="negoSummary" class="nego-sum"></div>
@@ -821,7 +829,7 @@
     <h2>みんなの返答</h2>
     <p id="repliesNote"></p>
     <div id="repliesList"></div>
-    <button id="closeReplies">どれも選ばない</button>
+    <button id="closeReplies">見送る</button>
   </div>
 </div>
 
@@ -862,12 +870,17 @@
   <div class="modal">
     <h2 id="endTitle">決着</h2>
     <p id="endText"></p>
+    <div id="endMore"></div>
     <button class="primary" id="restart">同じ条件でもう一度</button>
     <button id="reconfig">条件を変える</button>
     <p id="endNet" class="net-endnote"></p>
   </div>
 </div>
 
+<script src="src/art.js"></script>
+<script src="src/real3d.js"></script>
+<script src="src/talk.js"></script>
+<script src="src/stat.js"></script>
 <script>
 window.addEventListener('error', e => {
   const el = document.getElementById('phase');
@@ -901,7 +914,7 @@ const DEV_COST = {wool:1, grain:1, ore:1};
 const DEV_JA = {knight:'騎士', vp:'勝利点', road:'街道建設', plenty:'収穫', monopoly:'独占'};
 const DEV_DESC = {
   knight:'盗賊を動かして資源を1枚奪う。3枚以上で最大騎士力',
-  vp:'勝利点が1点増える（使う必要はない）',
+  vp:'持っているだけで1点',
   road:'街道を2本、無償で敷く',
   plenty:'好きな資源を2枚、交易所から受け取る',
   monopoly:'資源を1種選び、全員の手札から集める'
@@ -920,6 +933,7 @@ const ARMY_MIN    = 3;   // 最大騎士力は騎士3枚以上から
 const CPU_NAMES = ['ローワン','エレノア','フィン'];
 // 公式の基本ゲームと同じ4色（赤・青・白・橙）
 const P_COLORS  = [0xd8332a, 0x2f6fd0, 0xf4f1e8, 0xef7d1c];
+const P_TXT     = ['#ff9384', '#8dbbff', '#f4f1e8', '#ffb46c'];   // 名前の字。印の色のままだと暗い地に沈む
 const P_CSS     = ['#d8332a', '#2f6fd0', '#f4f1e8', '#ef7d1c'];
 
 const IS_PHONE = matchMedia('(pointer: coarse)').matches;
@@ -953,7 +967,7 @@ const DEFAULTS = {
 const EXPANSIONS = {base:'基本', seafarers:'航海者', explorers:'探検者と海賊'};
 const SCENARIOS = {
   base:   {exp:'base', name:'基本ルール', vp:10, vpItems:[8, 10, 12], boardLabel:'島の地形', boardFixed:'標準配置',
-           note:'基本ルール。島ひとつで開拓する。'},
+           note:'島はひとつ。いい場所は、早い者勝ち。'},
   shores: {exp:'seafarers', name:'島を求めて', vp:14, vpItems:[12, 14, 16], boardLabel:'島の並び', boardFixed:'公式の配置',
            note:'航海者版。本島から船で小さな島へ渡り、島ごとに2点を得る。'},
   four:   {exp:'seafarers', name:'4つの島', vp:13, vpItems:[11, 13, 15], boardLabel:'島の地形', boardFixed:'公式の配置',
@@ -976,11 +990,11 @@ const SCENARIOS = {
            note:'探検者と海賊。伏せた海域を船で探り、入植者を運んで開拓地を築く。都市・発展カード・盗賊はない。'},
   piratelairs: {exp:'explorers', name:'海賊の砦', vp:12, vpItems:[10, 12, 14], boardLabel:'本島の地形', boardFixed:'公式の配置',
            note:'探検者と海賊。金の川を占める海賊の砦を、船で運んだ船員で攻め落とす。7が出ると海賊船が動く。'},
-  fish: {exp:'explorers', name:'魚を届けよ', vp:15, vpItems:[13, 15, 17], boardLabel:'本島の地形', boardFixed:'公式の配置',
+  fish: {exp:'explorers', name:'魚を届けよ', vp:15, vpItems:[13, 15, 17], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
            note:'探検者と海賊。海賊の砦に加えて、漁場の魚群を船で評議会の島へ届ける。'},
-  spice: {exp:'explorers', name:'香辛料を届けよ', vp:15, vpItems:[13, 15, 17], boardLabel:'本島の地形', boardFixed:'公式の配置',
+  spice: {exp:'explorers', name:'香辛料を届けよ', vp:15, vpItems:[13, 15, 17], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
            note:'探検者と海賊。魚に加えて、香辛料の村に船員を置いて袋を積み、評議会の島へ届ける。村ごとに恩恵がある。'},
-  explorers: {exp:'explorers', name:'探検者と海賊', vp:17, vpItems:[15, 17, 19], boardLabel:'本島の地形', boardFixed:'公式の配置',
+  explorers: {exp:'explorers', name:'探検者と海賊', vp:17, vpItems:[15, 17, 19], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
            note:'探検者と海賊の全部入り。海賊の砦・魚・香辛料の3つの任務をすべて使う。'}
 };
 const scenarioOf = () => SCENARIOS[CFG.scenario] || SCENARIOS.base;
@@ -989,7 +1003,7 @@ const hasSea = () => !!(G && G.hexes && G.hexes.some(h => !h.land));
 // 段位の表示は英語（枠が狭いので短く収まる）。expert は旧設定の読み替え用
 const LEVEL_JA = {weak:'Easy', normal:'Normal', strong:'Hard', expert:'Hard', ai:'AI'};
 // ランダムの席は、遊んでいる間は持ち味を伏せる
-const levelLabel = p => p && p.random ? '？' : (LEVEL_JA[p && p.lv] || '');
+const levelLabel = p => p && p.random ? '' : (LEVEL_JA[p && p.lv] || '');
 // Gemini Canvas（Google が管理する iframe）の中で開かれているときだけ、APIキー無しで呼べる。
 // 通常の file:// や自社サーバー配信では常に false になり、キーの入力が要る
 let AI_CANVAS = (() => {
@@ -1003,7 +1017,7 @@ let AI_CANVAS = (() => {
 // モデルは移り変わるので、使う前に一覧を取り直して選ばせる。
 // 決め打ちの名前は、一覧が引けなかったときの逃げ道としてだけ使う
 const AI_MODEL_DEFAULT = 'gemini-3.5-flash';
-const AI_MODEL_CANVAS  = 'gemini-2.5-flash-preview-09-2025';
+const AI_MODEL_CANVAS  = 'gemini-3-flash-preview';
 let AI_MODELS = [];                     // {id, name} の配列。一覧を引けたときに入る
 // Canvas は一覧に出ていても呼べるとは限らないので、初期値は動作を確かめてある決め打ち。
 // 通常の環境は一覧の先頭（いちばん新しい世代）を使う
@@ -1031,7 +1045,9 @@ async function aiFetchModels(key){
   return list;
 }
 const SPEED_MULT = {slow:1.9, normal:1.0, fast:0.35};
-const FX = {mult:1.0, anim:true};
+const FX = {mult:1.0, anim:true, quick:false};
+// 演出の長さの倍率。1人で遊ぶ間は、相手の手番を少し詰める。早送り中はもっと詰める
+const pace = () => FX.mult * (NET.on || !G || !G.players[G.turn] || !G.players[G.turn].cpu ? 1 : FX.quick ? .16 : .78);
 let FPS_GAP = 12;     // 描画の最小間隔(ms)。60fps=12（60Hzで間引かれない余裕）、30fps=28（60Hz・120Hzとも30fpsになる）
 function applySpeed(){
   FPS_GAP = (+CFG.fps === 30) ? 28 : 12;
@@ -1057,7 +1073,7 @@ function rng(){
 const wait = ms => {
   NETW.pend++;
   return new Promise(r => setTimeout(() => { NETW.pend--; r(); },
-    NET.fast ? 0 : Math.round(ms * FX.mult)));
+    NET.fast ? 0 : Math.round(ms * pace())));
 };
 
 /* ============================================================
@@ -1183,7 +1199,7 @@ function tween(dur, update, ease){
   if(!FX.anim || NET.fast){ update(1); return Promise.resolve(); }
   NETW.pend++;
   return new Promise(done => {
-    tweens.push({t:0, dur:dur * FX.mult / 1000, update, ease: ease || (x => x),
+    tweens.push({t:0, dur:dur * pace() / 1000, update, ease: ease || (x => x),
                  done: () => { NETW.pend--; done(); }});
   });
 }
@@ -2089,10 +2105,11 @@ function pumpLog(){
   void el.offsetWidth;                       // 同じ行が続いても animation を出し直す
   el.classList.add('step');
   const dwell = LOGQ.wait.length >= 3 ? 420 : LOGQ.wait.length ? 700 : 1150;
-  LOGQ.timer = setTimeout(() => { LOGQ.timer = 0; pumpLog(); }, Math.round(dwell * FX.mult));
+  LOGQ.timer = setTimeout(() => { LOGQ.timer = 0; pumpLog(); }, Math.round(dwell * pace()));
 }
 
 function placeSettlement(vId, pid){
+  TALK.say(pid, 'settle', .3);
   const p = G.players[pid], v = G.vertices[vId];
   v.building = {owner: pid, type: 'settlement'};
   p.stock.settlement--;
@@ -2142,6 +2159,7 @@ function moveShip(fromId, toId, pid){
   checkWin();
 }
 function placeCity(vId, pid){
+  TALK.say(pid, 'city', .5);
   const p = G.players[pid], v = G.vertices[vId];
   v.building.type = 'city';
   p.stock.city--; p.stock.settlement++;
@@ -2205,9 +2223,11 @@ async function determineFirstPlayer(){
   G.setupNeeds = 'settlement';
   G.dice = [null, null];
   log(`${G.players[first].name}が先手`);
+  TALK.any('hello');
   await banner(`${G.players[first].name}が先手`, 900);
   render();
   if(G.explore){ await (isPL() ? pirateFreeSetup() : exploreFixedSetup()); return; }
+  if(!G.players[G.turn].cpu){ G.mode = 'settlement'; render(); }      // 人の番は、最初から置ける所を出す
   if(G.players[G.turn].cpu) await cpuSetup();
   else if(isHotSeat()) await passDevice(G.players[G.turn]);
 }
@@ -2284,6 +2304,7 @@ async function advanceSetup(){
   G.setupNeeds = 'settlement';
   G.lastSettlement = null;
   render();
+  if(!G.players[G.turn].cpu){ G.mode = 'settlement'; render(); }      // 人の番は、最初から置ける所を出す
   if(G.players[G.turn].cpu) await cpuSetup();
   else if(isHotSeat()) await passDevice(G.players[G.turn]);
 }
@@ -2294,6 +2315,7 @@ async function rollDice(){
   const b = 1 + Math.floor(rng() * 6);
   G.dice = [a, b];
   const total = a + b;
+  STAT.dice(total);
   await rollAnimation(a, b);
   log(`${G.players[G.turn].name}の出目：${total}`);
   if(G.seaSc === 'pirates'){
@@ -2322,7 +2344,7 @@ async function rollDice(){
     render();
     if(!G.players[G.turn].cpu){
       if(pirateOn()){ G.mode = null; render(); showHint('盗賊か海賊、どちらかを動かす'); }
-      else { G.mode = 'robber'; render(); showHint('盗賊を動かすタイルを選ぶ'); }
+      else { G.mode = 'robber'; render(); showHint('盗賊を、どこへ？'); }
     }
     return total;
   }
@@ -2412,6 +2434,7 @@ function discardOnSeven(){
     if(total <= 7) return;
     let drop = Math.floor(total / 2);
     log(`${p.name}は資源${drop}枚を失った`);
+    TALK.say(p.id, 'lost', .7);
     const lost = {};
     while(drop > 0){
       const pool = RES.filter(r => p.res[r] > 0);
@@ -2465,7 +2488,7 @@ async function movePirate(hexId, pid){
     G.phase = 'steal';
     G.mode = null;
     render();
-    showHint('奪う相手を選ぶ');
+    showHint('だれから奪う？');
     return;
   }
   if(victims.length) await pirateSteal(G.players[victims.length > 1 ? pickVictim(victims, pid) : victims[0]], pid);
@@ -2516,7 +2539,7 @@ async function moveRobber(hexId, pid){
     G.phase = 'steal';
     G.mode = null;
     render();
-    showHint('奪う相手を選ぶ');
+    showHint('だれから奪う？');
     return;
   }
   if(victims.length) await robberSteal(G.players[victims.length > 1 ? pickVictim(victims, pid) : victims[0]], pid);
@@ -2532,6 +2555,7 @@ async function robberSteal(target, pid){
     log(`${G.players[pid].name}が${target.name}から${RES_JA[r]}を奪った`);
     render();
     sfx('steal');
+    if(target.cpu) TALK.say(target.id, 'robbed', .8); else TALK.say(pid, 'steal', .8);
     await flyBetween([{res:r, n:1, from:target.id, to:pid}]);
     if(pid === activeHuman()) showGain({[r]:1});
   } else log(`${target.name}から奪える資源はなかった`);
@@ -2585,6 +2609,22 @@ async function endTurn(){
   else if(isHotSeat()) await passDevice(G.players[G.turn]);
 }
 
+// 勝利点の内訳（決着の画面）
+function vpParts(p){
+  const parts = [];
+  const builds = G.vertices.reduce((n, v) => !v.building || v.building.owner !== p.id ? n
+    : n + (v.building.type === 'city' || v.building.type === 'harbor' ? 2 : 1), 0);
+  if(builds) parts.push(`${G.explore ? '開拓地と港町' : '開拓地と都市'} ${builds}点`);
+  if(G.explore && missionVP(p)) parts.push(`任務 ${missionVP(p)}点`);
+  if(!G.seaSc && p.islands.length) parts.push(`新しい島 ${p.islands.length * 2}点`);
+  if(G.longestId === p.id) parts.push('最長交易路 2点');
+  if(G.armyId === p.id) parts.push('最大騎士力 2点');
+  if(G.seaSc) parts.push(...sea8OverParts(p));
+  const vpc = p.dev.filter(c => c.type === 'vp').length;
+  if(vpc) parts.push(`勝利点カード ${vpc}点`);
+  return parts;
+}
+
 function gameOver(winner){
   // ランダムの席は、決着したところで持ち味を明かす
   if(G && G.players) G.players.forEach(x => {
@@ -2597,21 +2637,11 @@ function gameOver(winner){
   render();
   // ネット対戦では、見ている人が勝ったかどうかで出し分ける
   const won = NET.on ? winner.id === NET.pid : !winner.cpu;
+  if(!NET.on) SAVE.drop();
+  STAT.end(winner, won, !NET.fast && (NET.on ? NET.pid !== null : true));
   document.getElementById('endTitle').textContent = won ? '勝利' : '敗北';
-  const parts = [];
-  const builds = G.vertices.reduce((s2, v) => {
-    if(!v.building || v.building.owner !== winner.id) return s2;
-    return s2 + (v.building.type === 'city' || v.building.type === 'harbor' ? 2 : 1);
-  }, 0);
-  parts.push(G.explore ? `開拓地と港町 ${builds}点` : `開拓地と都市 ${builds}点`);
-  if(G.explore && missionVP(winner)) parts.push(`任務 ${missionVP(winner)}点`);
-  if(G.longestId === winner.id) parts.push('最長交易路 2点');
-  if(G.armyId === winner.id) parts.push('最大騎士力 2点');
-  if(G.seaSc) parts.push(...sea8OverParts(winner));
-  const vpc = winner.dev.filter(c => c.type === 'vp').length;
-  if(vpc) parts.push(`勝利点カード ${vpc}点`);
   document.getElementById('endText').textContent =
-    `${winner.name}が勝利点${winner.vp}に到達した。（${parts.join('／')}）`;
+    `${winner.name}が勝利点${winner.vp}に到達した。`;
   sfx(won ? 'win' : 'lose');
   celebrate(winner);
   document.getElementById('endModal').classList.add('show');
@@ -3347,6 +3377,7 @@ async function cpuTurn(){
   if(G.phase === 'over') return;
   if(!G.players[G.turn] || !G.players[G.turn].cpu) return;
   G.level = G.players[G.turn].lv;
+  TALK.turn(G.turn);
   G.cpuOffered = false;   // 人間への申し出は1手番に1回まで
   G.cpuDeals = 0;         // CPU同士の交渉の回数（つよいCPUは3回まで）
   await wait(450);
@@ -3401,7 +3432,7 @@ function bestRobberHex(pid){
    陸で止められる産出のほうが普通は大きいので、盗賊を既定にしておく     */
 function bestPirateHex(pid){
   if(G.seaSc && !sea8PirateAllowed(pid)) return null;
-  const cand = G.hexes.filter(h => !h.land && !h.pirate).map(h => {
+  const cand = G.hexes.filter(h => !h.land && !h.hidden && !h.pirate).map(h => {
     let s = 0, mine = false, loot = 0;
     G.edges.forEach(e => {
       if(e.ship === null || !e.hexes.includes(h.id)) return;
@@ -3873,19 +3904,23 @@ async function cpuAction(){
       lastHumanId = human.id;
       // 求められた資源を持っていないなら、設定に従って自動で断る（毎回きくと煩わしい）
       const canAnswer = canPay(human, wants);
-      const ans = (!canAnswer && netPref(human.id, 'autoNo'))
-        ? (log(`${human.name}は出せる資源がなく断った`), 'no')
-        : await askHuman(p, gives, wants);
+      let ans, done = false;
+      if(!canAnswer && netPref(human.id, 'autoNo')){ log(`${human.name}は出せる資源がなく、自動で断った`); ans = 'auto'; }
+      else for(;;){
+        ans = await askHuman(p, gives, wants);
+        if(ans !== 'counter') break;
+        // 相手の提案を裏返して初期値に入れ、こちらから条件を返す。×で閉じたら、元の提案に戻る
+        done = await openNego({to: p.id, give: wants, get: gives, depth: 1});
+        if(done || !NEGO.quit) break;
+      }
       if(ans === 'yes'){
         execTrade(p, human, gives, wants);
         await lastFly;
         showGain(gives);
         acted = true;
       } else if(ans === 'counter'){
-        // 相手の提案を裏返して初期値に入れ、こちらから条件を返す
-        const done = await openNego({to: p.id, give: wants, get: gives, depth: 1});
         if(done) acted = true;
-      } else log(ans === 'nohave' ? `${NET.on ? human.name : 'あなた'}は持っていないと答えた` : `${NET.on ? human.name : 'あなた'}は断った`);
+      } else if(ans !== 'auto') log(ans === 'nohave' ? `${NET.on ? human.name : 'あなた'}は持っていないと答えた` : `${NET.on ? human.name : 'あなた'}は断った`);
       render();
       await wait(450);
     }
@@ -4137,6 +4172,7 @@ function resValue(p, r){
 function bundleValue(p, bundle, incoming){
   let total = 0;
   Object.entries(bundle).forEach(([r, n]) => {
+    if(r === 'gold'){ total += n * .55; return; }        // 金貨2枚で好きな資源1枚になる
     const base = resValue(p, r);
     for(let k = 0; k < n; k++){
       // もらう側は逓減、渡す側は逆に「手放すほど痛い」ので逓増させる
@@ -4155,15 +4191,20 @@ function bundleValue(p, bundle, incoming){
 const bundleText = b => Object.entries(b).filter(([, n]) => n > 0)
   .map(([r, n]) => `${RES_JA[r]}${n}`).join('・') || 'なし';
 
+// 探検者と海賊では、開拓者どうしの交渉に金貨も出せる（2020年版 p.3）
+const dealItems = () => G && G.explore ? [...RES, 'gold'] : RES;
+const heldOf = (p, r) => r === 'gold' ? p.gold || 0 : p.res[r];
+const addHeld = (p, r, n) => { if(r === 'gold') p.gold += n; else p.res[r] += n; };
 function canPay(p, bundle){
-  return Object.entries(bundle).every(([r, n]) => p.res[r] >= n);
+  return Object.entries(bundle).every(([r, n]) => heldOf(p, r) >= n);
 }
 
 // from が give を渡し、to が get を渡す
 function execTrade(from, to, give, get){
-  Object.entries(give).forEach(([r, n]) => { from.res[r] -= n; to.res[r] += n; });
-  Object.entries(get).forEach(([r, n]) => { to.res[r] -= n; from.res[r] += n; });
-  log(`${from.name}→${to.name}：${bundleText(give)} と ${bundleText(get)} を交換`);
+  if(!from.cpu || !to.cpu) TALK.say(from.cpu ? from.id : to.id, 'deal', .7);
+  Object.entries(give).forEach(([r, n]) => { addHeld(from, r, -n); addHeld(to, r, n); });
+  Object.entries(get).forEach(([r, n]) => { addHeld(to, r, -n); addHeld(from, r, n); });
+  log(`${from.name}の${bundleText(give)}と、${to.name}の${bundleText(get)}を交換`);
   sfx('trade');
   // 何が誰から誰へ動いたかを、両方向まとめて見せる
   flyBetween(bundleMoves(give, from.id, to.id).concat(bundleMoves(get, to.id, from.id)));
@@ -4397,22 +4438,23 @@ function initThree(){
   renderer.shadowMap.autoUpdate = false;   // 盤は静止しているので、影の描き直しは変化があったときだけ（animate で判断）
   // 白飛びを抑えて写真に近い階調にする。露出を上げると色が淡くなりタイルの見分けが付きにくいので、1未満に絞る
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.75;
+  renderer.outputEncoding = THREE.sRGBEncoding;   // 光は正しい明るさで計算する（src/real3d.js）
+  renderer.toneMappingExposure = EXPO.exposure;
   document.getElementById('canvas-wrap').appendChild(renderer.domElement);
   scene.environment = makeSkyEnvironment();
   /* 後処理（SSAO・ブルーム）は使わない。スマホ実機で海に横線や四角い枠が出て、重さの割に効果が小さかったので外した。
      階調は renderer.toneMapping（ACES）、彩度は画面側のフィルターで足す */
-  renderer.domElement.style.filter = 'saturate(1.4)';
+  renderer.domElement.style.filter = EXPO.filter;
 
   raycaster = new THREE.Raycaster();
   pointer = new THREE.Vector2();
 
   // 空と海からの回り込みを想定した環境光。影の中も沈ませない
   // 空の映り込み（scene.environment）が回り込みの大半を担うので、半球光は控えめにする
-  scene.add(new THREE.HemisphereLight(0xcfe9ff, 0x46593e, 0.24));
-  const sun = new THREE.DirectionalLight(0xfff0d0, 1.3);
+  scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x6b6a4a, EXPO.hemi));
+  const sun = new THREE.DirectionalLight(0xffe6c0, EXPO.sun);
   SUN = sun;
-  sun.position.set(9, 15, 7);
+  sun.position.set(-9, 11, 6);   // 左手前の、やや低い日。影が長く出て形が読める
   sun.castShadow = true;
   // 影の輪郭が階段状に見えないよう、画面の広い端末だけ解像度を上げる
   const big = Math.min(window.innerWidth, window.innerHeight) >= 700;
@@ -4426,7 +4468,7 @@ function initThree(){
   sun.shadow.normalBias = 0.008;
   scene.add(sun);
   // 影側の起こし。影を落とさないので追加コストはほぼない
-  const fill = new THREE.DirectionalLight(0xb6d4f2, 0.16);
+  const fill = new THREE.DirectionalLight(0xa9cdf5, EXPO.fill);
   fill.position.set(-8, 6, -9);
   scene.add(fill);
 
@@ -4443,7 +4485,7 @@ function initThree(){
 
   window.addEventListener('resize', resize);
   resize();
-  requestAnimationFrame(animate);
+  setTimeout(warmUp, 60);   // 画面の文字を先に出してから盤を描く
 }
 
 /* --- 海 --------------------------------------------------- */
@@ -4491,14 +4533,14 @@ function makeSkyEnvironment(){
     const y = p.getY(i) / 50, c = new THREE.Color();
     if(y >= 0) c.copy(hor).lerp(zen, Math.pow(y, .6));
     else c.copy(hor).lerp(low, Math.min(1, -y * 4));
-    col.push(c.r * .32, c.g * .32, c.b * .32);
+    [c.r, c.g, c.b].forEach(v => col.push(Math.pow(v * .2, 1 / 2.2)));   // 材質の側で2.2乗されるぶんを戻しておく
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   env.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.BackSide})));
   // 太陽。明るさを 1 より大きくして、海面に強い照り返しを作る
   const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 8),
-    new THREE.MeshBasicMaterial({color: new THREE.Color(14, 12.5, 10)}));
-  sunDisc.position.set(9, 15, 7).normalize().multiplyScalar(44);
+    new THREE.MeshBasicMaterial({color: new THREE.Color(3.32, 3.15, 2.85)}));
+  sunDisc.position.set(-9, 11, 6).normalize().multiplyScalar(44);
   env.add(sunDisc);
   const pm = new THREE.PMREMGenerator(renderer);
   const tex = pm.fromScene(env, .02).texture;
@@ -4507,6 +4549,7 @@ function makeSkyEnvironment(){
   return tex;
 }
 
+const EXPO = {exposure: .68, sun: 3.4, hemi: .22, fill: .2, filter: "saturate(1.06)"};
 let cloudShade = null;
 function makeCloudTexture(){
   const c = document.createElement('canvas');
@@ -4542,7 +4585,7 @@ function buildSea(){
     const u = clamp01((wp.getX(i) / 190 + .5) * SPAN - (SPAN - 1) / 2);
     const v = clamp01((-wp.getZ(i) / 190 + .5) * SPAN - (SPAN - 1) / 2);
     const o = (Math.min(511, Math.floor((1 - v) * 512)) * 512 + Math.min(511, Math.floor(u * 512))) * 4;
-    col.push(sd[o] / 255 * .9, sd[o + 1] / 255 * .9, sd[o + 2] / 255 * .9);
+    col.push(sd[o] / 255 * .78, sd[o + 1] / 255 * .84, sd[o + 2] / 255 * .86);
   }
   wg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const nt = canvasTex(waterNormalCanvas(), 22, 22);
@@ -4550,6 +4593,11 @@ function buildSea(){
     vertexColors: true, roughness: .24, metalness: .05,
     normalMap: nt, normalScale: new THREE.Vector2(.25, .25), envMapIntensity: .9
   }));
+  // さざ波を、大きさと向きの違う2枚で重ねる（1枚だと同じ模様の繰り返しが見える）
+  water.material.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(
+      'texture2D( normalMap, vUv ).xyz * 2.0 - 1.0', '(texture2D(normalMap, vUv).xyz + texture2D(normalMap, vUv.yx * .37).xyz * 1.3) * .87 - 1.0'));
+  };
   water.position.y = -0.35;
   water.receiveShadow = false;   // 海面に島の影は落とさない
   scene.add(water);
@@ -4576,23 +4624,17 @@ function makeNumberTexture(n){
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const x = c.getContext('2d');
-  x.fillStyle = '#f2ead6';
-  x.beginPath(); x.arc(128, 128, 126, 0, 7); x.fill();
-  x.strokeStyle = 'rgba(96,78,48,.30)'; x.lineWidth = 5;
-  x.beginPath(); x.arc(128, 128, 121, 0, 7); x.stroke();
-  x.strokeStyle = 'rgba(96,78,48,.16)'; x.lineWidth = 2;
-  x.beginPath(); x.arc(128, 128, 108, 0, 7); x.stroke();
+  R3.tokenFace(x);
   const hot = (n === 6 || n === 8);
-  x.fillStyle = hot ? '#b23a22' : '#3a3226';
-  x.font = `600 ${hot ? 126 : 116}px Georgia,"Times New Roman",serif`;
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(String(n), 128, 116);
   const pips = 6 - Math.abs(7 - n);
-  for(let i = 0; i < pips; i++){
-    x.beginPath();
-    x.arc(128 + (i - (pips - 1) / 2) * 19, 198, 5.2, 0, 7);
-    x.fill();
-  }
+  x.font = `700 ${hot ? 138 : 128}px Georgia,"Times New Roman",serif`;
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  // 木に彫って焼いた字：右下の縁に光、左上の縁に影を入れてから、字の色で塗る
+  [[2.6, 2.6, 'rgba(255,238,205,.75)'], [-1.6, -1.6, 'rgba(30,14,4,.6)'], [0, 0, hot ? '#8e1607' : '#24140a']].forEach(([dx, dy, col]) => {
+    x.fillStyle = col;
+    x.fillText(String(n), 128 + dx, 114 + dy);
+    for(let i = 0; i < pips; i++){ x.beginPath(); x.arc(128 + dx + (i - (pips - 1) / 2) * 20, 199 + dy, 6.2, 0, 7); x.fill(); }
+  });
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = 8;
   numberTexCache.set(n, t);
@@ -4602,35 +4644,8 @@ function makeNumberTexture(n){
 const portTexCache = new Map();
 function makePortTexture(type){
   if(portTexCache.has(type)) return portTexCache.get(type);
-  const c = document.createElement('canvas');
-  c.width = c.height = 192;
-  const x = c.getContext('2d');
   const any = type === 'any';
-  const label = any ? '自由' : RES_JA[type];
-  const rate  = any ? '3:1' : '2:1';
-  // 木の枠（板全面を不透明に塗る）
-  x.fillStyle = '#8a6a45'; x.fillRect(0, 0, 192, 192);
-  x.strokeStyle = '#6b5133'; x.lineWidth = 8; x.strokeRect(4, 4, 184, 184);
-  x.strokeStyle = 'rgba(60,40,20,.25)'; x.lineWidth = 2;
-  for(let i = 1; i < 6; i++){ x.beginPath(); x.moveTo(8, i * 32); x.lineTo(184, i * 32); x.stroke(); }
-  // 板目を薄く入れた木札
-  x.fillStyle = any ? '#e9dcba' : '#eccf96';
-  x.beginPath();
-  if(x.roundRect) x.roundRect(10, 24, 172, 144, 14); else x.rect(10, 24, 172, 144);
-  x.fill();
-  x.strokeStyle = 'rgba(72,52,28,.5)'; x.lineWidth = 7; x.stroke();
-  x.strokeStyle = 'rgba(120,92,52,.20)'; x.lineWidth = 2;
-  for(let i = 1; i < 4; i++){
-    x.beginPath(); x.moveTo(14, 24 + i * 36); x.lineTo(178, 24 + i * 36); x.stroke();
-  }
-  x.fillStyle = '#3a2c18';
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = 'bold 48px ' + JP_FONT;
-  x.fillText(label, 96, 74);
-  x.font = 'bold 42px ' + JP_FONT;
-  x.fillStyle = any ? '#4f6340' : '#8c4a24';
-  x.fillText(rate, 96, 130);
-  const t = new THREE.CanvasTexture(c);
+  const t = new THREE.CanvasTexture(R3.signCanvas(any ? '自由' : RES_JA[type], any ? '3:1' : '2:1', JP_FONT, any));
   t.anisotropy = 8;
   portTexCache.set(type, t);
   return t;
@@ -4708,6 +4723,31 @@ function canvasTex(c, rx, ry){
   return t;
 }
 
+/* 地面の絵は前もって焼いた物（assets/tex/種類.js）を読む。その場で描くと、起動のたびに約5秒かかる。
+   絵を file:// から直に読むと WebGL に貼れないので、.js に包んである。読めなければその場で描く。
+   焼き直しは テスト/画面確認/bake.js                                                       */
+const TEX_WAIT = {};
+window.TEX_BAKED = (kind, url) => { const w = TEX_WAIT[kind]; if(w) w.img.src = url; };
+const TEX_TONE = {forest:'#375d23', hills:'#bf552b', pasture:'#76b339', fields:'#e0b643', mountains:'#877e73',
+                  desert:'#e8d49f', gold:'#a5823b', spice:'#8ba330'};
+function bakedTex(kind){
+  const c = document.createElement('canvas');
+  c.width = c.height = 4;
+  const x = c.getContext('2d'); x.fillStyle = TEX_TONE[kind]; x.fillRect(0, 0, 4, 4);
+  const t = canvasTex(c), img = new Image();
+  const put = im => { t.image = im; t.needsUpdate = true; if(typeof wake === 'function') wake(); };
+  const self = () => put(groundCanvas(kind));
+  img.onload = () => put(img); img.onerror = self;
+  TEX_WAIT[kind] = {img};
+  const load = () => {
+    const s = document.createElement('script');
+    s.src = 'assets/tex/' + kind + '.js'; s.onerror = self;
+    document.head.appendChild(s);
+  };
+  // 使う盤が限られる絵は、ほかが済んでから読む
+  if(kind === 'gold' || kind === 'spice') setTimeout(load, 4000); else load();
+  return t;
+}
 // 地形の上面。タイル1枚に1枚の絵を貼る（円柱の上面は円で UV が張られる）
 function groundCanvas(kind){
   const S = 1024;   // 地面の模様のきめを倍に
@@ -4814,18 +4854,6 @@ function plasterCanvas(){
     return [g, g, g];
   });
 }
-function roofCanvas(){
-  const fine = makeNoise(64);
-  return paintCanvas(128, (u, v) => {
-    // 棟と平行な段（u 方向の縞）と、段ごとにずらした継ぎ目
-    const row = Math.floor(u * 12);
-    const fu = u * 12 - row;
-    const fv = (v * 10 + (row % 2) * .5) % 1;
-    let g = 215 - fu * 55 + (fine(u * 64, v * 64) - .5) * 26;
-    if(fv < .06) g *= .78;
-    return [g, g, g];
-  });
-}
 // 水面のさざ波の法線。高さの場から差分で起こす
 function waterNormalCanvas(){
   const n1 = makeNoise(8), n2 = makeNoise(32);
@@ -4908,7 +4936,7 @@ function initMaterials(){
   });
   // 地形の上面。色は絵の側に描き、凹凸も同じ絵から起こす
   const ground = (kind, rough) => {
-    const t = canvasTex(groundCanvas(kind));
+    const t = bakedTex(kind);
     return new THREE.MeshStandardMaterial(Object.assign({color: 0xffffff, map: t, roughness: rough || .95},
                                            LITE ? {} : {bumpMap: t, bumpScale: .03}));
   };
@@ -4932,9 +4960,10 @@ function initMaterials(){
   M.robberRim = std(0x8e2f23, .8);
   M.dock      = std(0x8a6a45, 1);
   M.dockDark  = std(0x6b5133, 1);
+  M.pier      = new THREE.MeshStandardMaterial({color: 0xffffff, vertexColors: true, roughness: .95});
   M.sail      = new THREE.MeshStandardMaterial({color:0xf3ece0, roughness:.9,
                                                 flatShading:true, side:THREE.DoubleSide});
-  M.tokenSide = std(0xcabf9f, .9, false);
+  M.tokenSide = std(0x7a5636, .9, false);
   // 海タイル。水面より少しだけ明るくして、升目が読めるようにする
   M.seaTile   = new THREE.MeshBasicMaterial({color:0x2a7f9c, transparent:true,
                                              opacity:.20, depthWrite:false});
@@ -4945,8 +4974,9 @@ function initMaterials(){
   M.hull      = std(0x6b4a2c, .9);
   // 装飾用。色は1つずつ instanceColor で与え、形の頂点色（根元の陰り）と掛け合わせる。
   M.decor      = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .92, vertexColors: true});
+  M.rockSmooth = rockSkin(new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .95, vertexColors: true}), '.85');
   // 削った石や葉の房は面を立てて塗る
-  M.decorFlat  = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .95, vertexColors: true, flatShading: true});
+  M.decorFlat  = rockSkin(new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .95, vertexColors: true, flatShading: true}), '.85');
 
   // 使い回すジオメトリ。装飾はすべてこの型をインスタンス化して並べる
   // 岩も面を立てず、丸みのある塊にする（角ばった多面体はブロックに見える）
@@ -4991,6 +5021,8 @@ function initMaterials(){
   GEO.hexTop   = new THREE.CylinderGeometry(HEX_SIZE * .995, HEX_SIZE * .995, .16, 6);
   GEO.hexCliff = new THREE.CylinderGeometry(HEX_SIZE * .995, HEX_SIZE * .80, 1.0, 6);
   GEO.token    = new THREE.CylinderGeometry(.30, .315, .07, 24);
+  GEO.cliffIn  = shadeByHeight(new THREE.CylinderGeometry(HEX_SIZE * .995, HEX_SIZE * .80, 1.0, 6, 1, true), 1, 1);
+  [GEO.hexTop, GEO.token].forEach(g => { g.groups.length = 2; });   // 見えない底は描かない
   // 港
   GEO.deck  = new THREE.BoxGeometry(.62, .08, .42);
   GEO.sign  = new THREE.BoxGeometry(.58, .04, .58);   // 絵は不透明な木の板ごと描く（透明な余白があると枠に見える）
@@ -5100,31 +5132,6 @@ function wheatEar(parts, base, dir, opt){
                     [rr(-.16, .16), 0, rr(-.16, .16)], [1, rr(.06, .095), 1]));
   }
 }
-function makeWheatGeo(lo){
-  const stalk = new THREE.CylinderGeometry(.005, .009, 1, 4, 1, true).translate(0, .5, 0);
-  const blade = new THREE.ConeGeometry(.014, .085, 3, 1, true).translate(0, .043, 0);
-  const grain = WHEAT_GRAIN(), awn = WHEAT_AWN();
-  const gold = [0xe0ae3e, 0xd6a236, 0xe9bc55, 0xcb9730];
-  const parts = [];
-  const ears = lo ? 2 : 3;
-  for(let i = 0; i < ears; i++){
-    const a = i / ears * 6.283 + rr(-.4, .4), d = rr(.008, .032);
-    const x = Math.cos(a) * d, z = Math.sin(a) * d, h = rr(.1, .15);
-    const lean = [rr(-.2, .2), 0, rr(-.2, .2)];
-    parts.push(part(stalk, 0xc9bd6a, [x, 0, z], lean, [1, h, 1]));
-    const dir = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(lean[0], 0, lean[2]));
-    const base = dir.clone().multiplyScalar(h).add(new THREE.Vector3(x, 0, z));
-    wheatEar(parts, base, dir, {grain, awn, rows: lo ? 2 : 3, midAwns: false, awns: !lo, earH: rr(.055, .075),
-                                gw: rr(.028, .036), color: gold[i % gold.length]});
-    // 根もとの葉。外へ反らせて株らしく見せる
-    for(let k = 0; k < (lo ? 1 : 2); k++){
-      const la = a + (k ? 2.1 : -2.1);
-      parts.push(part(blade, 0x9cae4e, [x, .005, z],
-                      [Math.sin(la) * .8, la, -Math.cos(la) * .8], [1, rr(.8, 1.15), 1]));
-    }
-  }
-  return mergeParts(parts, .5);
-}
 /* 刈った麦を束ねた「麦束」。参考図のように、穂を扇に広げて根もとを帯で縛る。
    数が少ないので、粒・のぎ・垂れた葉まで作り込む                          */
 function makeWheatSheafGeo(lo){
@@ -5184,18 +5191,6 @@ function makeBrickPileGeo(){
   return mergeParts(parts, .7);
 }
 // レンガを焼く窯：土台・丸屋根・焚き口・煙突
-function makeKilnGeo(){
-  const dome = new THREE.SphereGeometry(.5, 14, 8, 0, 6.2832, 0, Math.PI / 2);
-  const cyl = new THREE.CylinderGeometry(.5, .5, 1, 14);
-  return mergeParts([
-    part(cyl, 0x8c4632, [0, .03, 0], null, [.34, .06, .34]),
-    part(dome, 0xa9573b, [0, .06, 0], null, [.3, .24, .3]),
-    part(cyl, 0x9a4d34, [-.08, .2, .02], null, [.05, .22, .05]),
-    part(cyl, 0x3a2a22, [-.08, .31, .02], null, [.06, .02, .06]),
-    part(new THREE.BoxGeometry(.04, .08, .09), 0x2a140c, [.145, .1, 0]),
-    part(new THREE.BoxGeometry(.03, .02, .12), 0x7a3a28, [.15, .145, 0])
-  ], .7);
-}
 // 地面から伸びる草の株（色はインスタンスで与える）
 function makeTuftGeo(){
   const blade = new THREE.ConeGeometry(.01, .13, 3, 1, true).translate(0, .065, 0);
@@ -5305,17 +5300,6 @@ function makeMineGeo(){
   return mergeParts(parts);
 }
 // 砂漠のサボテン
-function makeCactusGeo(){
-  const c = new THREE.CylinderGeometry(.5, .5, 1, 8).translate(0, .5, 0), cap = new THREE.SphereGeometry(.5, 8, 4, 0, 6.2832, 0, Math.PI / 2);
-  const g = 0x5f8a3e;
-  return mergeParts([
-    part(c, g, null, null, [.05, .22, .05]), part(cap, g, [0, .22, 0], null, [.05, .03, .05]),
-    part(c, g, [.02, .09, 0], [0, 0, -Math.PI / 2], [.035, .05, .035]),
-    part(c, g, [.065, .09, 0], null, [.035, .07, .035]), part(cap, g, [.065, .16, 0], null, [.035, .02, .035]),
-    part(c, g, [-.02, .12, 0], [0, 0, Math.PI / 2], [.03, .045, .03]),
-    part(c, g, [-.06, .12, 0], null, [.03, .05, .03]), part(cap, g, [-.06, .17, 0], null, [.03, .02, .03])
-  ], .75);
-}
 /* 割れた石塊。丸い塊を不規則な平面で何度も切り落とし、割れ面を作る。
    上をすぼめて傾け、柱や板のような整った形にしない                      */
 function rockChunk(w, h, d, cuts, taper, detail){
@@ -5460,28 +5444,74 @@ function makeCragGeo(){
   }
   return shadeRock(mergeParts(parts));
 }
+// 低木：木の樹冠と同じ葉の板を、低く丸く寄せる
+function makeShrubGeo(){
+  const card = new THREE.PlaneGeometry(1, 1), leaves = [];
+  for(let i = 0; i < 34; i++){
+    const a = Math.random() * 6.283, y = Math.random(), r = Math.sqrt(1 - y * y * .8) * rr(.2, .42);
+    const f = .78 + y * .4 + rr(-.08, .08), s = rr(.42, .6);
+    leaves.push(part(card, new THREE.Color(f, f, f), [Math.cos(a) * r, y * .42 - .1, Math.sin(a) * r],
+                     [rr(-.9, .9), Math.random() * 6.283, rr(-.9, .9)], [s, s, s], true));
+  }
+  const g = mergeParts(leaves), p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3();
+  // 板の向きのまま光を当てるとばらばらに見えるので、丸い茂みとしての向きにそろえる
+  for(let i = 0; i < p.count; i++){ v.set(p.getX(i), p.getY(i) + .35, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+  return g;
+}
+/* 岩の肌：山の地面の絵を、横・縦・奥の3方向から重ねて貼る（岩の形は絵の貼り方を持たないため） */
+function rockSkin(mat, amt){
+  const t = M.mountains.map;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uRock = {value: t};
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRP; varying vec3 vRN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vRP = (instanceMatrix * vec4(position, 1.)).xyz; vRN = mat3(instanceMatrix) * normal;
+        #else
+          vRP = position; vRN = normal;
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uRock; varying vec3 vRP; varying vec3 vRN;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 rw = abs(normalize(vRN)); rw = pow(rw, vec3(3.)); rw /= rw.x + rw.y + rw.z;
+        vec3 rk = texture2D(uRock, vRP.zy * .9).rgb * rw.x + texture2D(uRock, vRP.xz * .9).rgb * rw.y + texture2D(uRock, vRP.xy * .9).rgb * rw.z;
+        diffuseColor.rgb *= mix(vec3(1.), rk * 1.95, ${amt});`);
+  };
+  return mat;
+}
 function initProps(){
-  GEO.wheatClump = makeWheatGeo();
+  GEO.shrub     = makeShrubGeo();
+  GEO.wheatClump = R3.wheat();
   GEO.wheatSheaf = makeWheatSheafGeo();
-  GEO.wheatClumpLo = makeWheatGeo(true);
   GEO.wheatSheafLo = makeWheatSheafGeo(true);
   GEO.hay       = makeHayGeo();
   GEO.brickPile = makeBrickPileGeo();
-  GEO.kiln      = makeKilnGeo();
+  GEO.kiln      = R3.kiln();
   GEO.tuft      = makeTuftGeo();
   GEO.sheep2    = makeSheepGeo();
   GEO.sheep2Lo  = makeSheepGeo(true);
   GEO.fence     = makeFenceGeo();
-  const t1 = makeLeafyTree(.46, [0x3f7a2c, 0x4c8c34, 0x5a9a3a, 0x2c5a22]);
-  const t2 = makeLeafyTree(.38, [0x4f8a2e, 0x5c9a36, 0x6aa63e, 0x365f22]);
+  const t1 = makeLeafyTree(.46, [0x5a8f3e, 0x6a9f48, 0x7bad52, 0x3c6a2e]);
+  const t2 = makeLeafyTree(.38, [0x6d9c42, 0x7cab4c, 0x8cb658, 0x476f2c]);
   GEO.broadleaf = t1.wood; GEO.broadleafLeaf = t1.leaf;
   GEO.broadleaf2 = t2.wood; GEO.broadleaf2Leaf = t2.leaf;
-  const t3 = makeLeafyTree(.52, [0x356f2a, 0x447f30, 0x528e38, 0x264f1e]);
+  const t3 = makeLeafyTree(.52, [0x4f863a, 0x5f9644, 0x70a34e, 0x35602a]);
   GEO.broadleaf3 = t3.wood; GEO.broadleaf3Leaf = t3.leaf;
   // 葉の板の材質。絵の透けた所は切り抜き、影も葉の形で落とす
   const leafTex = canvasTex(leafCanvas());
-  M.leaf = new THREE.MeshStandardMaterial({map: leafTex, alphaTest: .5, side: THREE.DoubleSide,
+  M.leaf = new THREE.MeshStandardMaterial({map: leafTex, alphaTest: .35, alphaToCoverage: true, side: THREE.DoubleSide,
                                           vertexColors: true, roughness: .8});
+  // 低木用。板の裏を見ても、茂みとしての向きのまま光を当てる（そのままだと裏が真っ黒になる）
+  M.pier.map = M.woodTex = M.woodTex || canvasTex(R3.woodCanvas());
+  [M.hull, M.dock, M.dockDark, M.trunk].forEach(m => { m.map = M.woodTex; m.color.multiplyScalar(1.2); });
+  M.leafRound = new THREE.MeshStandardMaterial({map: leafTex, alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, roughness: .85});
+  M.leafRound.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+  };
+  const wheatTex = canvasTex(R3.wheatCanvas());
+  M.wheat = new THREE.MeshStandardMaterial({map: wheatTex, alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, roughness: .85});
+  M.wheat.onBeforeCompile = M.leafRound.onBeforeCompile;
+  M.wheatDepth = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: wheatTex, alphaTest: .4});
   M.leafDepth = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: .5});
   GEO.boulder   = mergeParts([part(rockChunk(1, .6, .85, 9, .12), 0xffffff)]);
   GEO.scree     = mergeParts([part(rockChunk(1, 1, .85, 8, .05, 2), 0xffffff)]);
@@ -5496,7 +5526,7 @@ function initProps(){
   GEO.brickStack = makeBrickStackGeo();
   GEO.logs      = makeLogsGeo();
   GEO.mine      = makeMineGeo();
-  GEO.cactus    = makeCactusGeo();
+  GEO.cactus    = R3.cactus();
   GEO.pit       = shadeByHeight(new THREE.CylinderGeometry(.5, .5, .012, 18), 1, 1);
 }
 
@@ -5632,8 +5662,8 @@ function tileDecor(h, bins){
   const rnd = (a, b) => a + Math.random() * (b - a);
   const ang = () => Math.random() * 6.2832;
   const bush = (x, z, s, wide, flat, hex) =>
-    pushInst(bins.bush, x, TOP_Y + s * .30, z, s * wide, s * flat, s * wide * .92,
-             ang(), varyColor(hex, .04, .12, .14));
+    pushInst(B(bins, 'shrub'), x, TOP_Y + s * .12, z, s * wide * 1.15, s * flat * 1.7, s * wide * 1.05,
+             ang(), varyColor(hex, .04, .12, .1).multiplyScalar(1.5));
   const put = (k, p, s, ry, c, y) => pushInst(B(bins, k), p[0], TOP_Y + (y || 0), p[1], s, s, s,
                                             ry === undefined ? ang() : ry, c || tint());
   const tuft = (p, s, hex) => pushInst(B(bins, 'tuft'), p[0], TOP_Y, p[1], s, s, s, ang(), varyColor(hex, .03, .1, .12));
@@ -5658,7 +5688,7 @@ function tileDecor(h, bins){
   } else if(h.type === 'fields'){
     // 麦は畝に沿って株を並べ、刈った干し草ロールを添える
     const dir = ang();
-    rowSpots(h, dir, .155, .125, {rMin:.42, corner:.3, shrink:.99}).forEach(p =>
+    rowSpots(h, dir, .125, .115, {rMin:.42, corner:.3, shrink:.99}).forEach(p =>
       put('wheatClump', p, rnd(.85, 1.1), undefined, tint(.1)));
     // 刈った束。数は少なく、そのぶん作り込んだ模型を使う
     spots(h, 5, {sep:.28, rMin:.5, corner:.36, shrink:.92}).forEach(p =>
@@ -5669,7 +5699,7 @@ function tileDecor(h, bins){
     spots(h, 5, {sep:.2}).forEach(p => put('sheep2', p, rnd(.75, 1.05), undefined, tint(.06)));
     spots(h, 6, {sep:.5, rMin:.6, corner:.45, shrink:.78}).filter(p => fits(h, p, .26)).slice(0, 2).forEach(p => put('fence', p, 1));
     spots(h, 20, {sep:.11}).forEach(p => tuft(p, rnd(.85, 1.4), 0x5f9a34));
-    spots(h, 9, {sep:.13}).forEach(p => bush(p[0], p[1], rnd(.07, .13), 1.6, .9, 0x3f7a2a));
+    spots(h, 5, {sep:.2, rMin:.55}).forEach(p => bush(p[0], p[1], rnd(.15, .2), 1.3, .8, 0x6fa544));
     spots(h, 26, {sep:.06}).forEach(p => {
       const sz = rnd(.018, .026);
       pushInst(bins.face, p[0], TOP_Y + .02, p[1], sz, sz * .7, sz, 0,
@@ -5755,8 +5785,8 @@ function tileDecor(h, bins){
     spots(h, 14, {sep:.08}).forEach(p => tuft(p, rnd(.5, .8), 0x8a8a52));
   } else if(h.type === 'desert'){
     // 砂丘・サボテン・枯れ草
-    spots(h, 6, {sep:.28, rMin:.5}).forEach(p =>
-      pushInst(bins.bush, p[0], TOP_Y - .01, p[1], rnd(.4, .6), rnd(.07, .11), rnd(.28, .4), ang(), varyColor(0xe6d29e, .02, .06, .06)));
+    spots(h, 3, {sep:.28, rMin:.5}).forEach(p =>
+      pushInst(bins.rock, p[0], TOP_Y - .012, p[1], rnd(.22, .34), rnd(.09, .15), rnd(.18, .28), ang(), varyColor(0xc9a877, .02, .06, .08)));
     spots(h, 6, {sep:.22}).forEach(p => put('cactus', p, rnd(.7, 1.2), undefined, tint(.08)));
     spots(h, 18, {sep:.08}).forEach(p => tuft(p, rnd(.5, .8), 0x9c8a55));
     spots(h, 13, {sep:.10}).forEach(p => {
@@ -5801,6 +5831,7 @@ function buildScene(){
   buildFitPoints();
   freeOwned();
   while(playerMatList.length) playerMatList.pop().dispose();
+  Object.values(FOLK).forEach(p => { p._mats = null; });
   G.players.forEach(p => { p._mats = null; });
 
   const bins = newBins();
@@ -5861,19 +5892,18 @@ function addHexVisual(h, bins){
   h.mesh = top;
 
   // 海から立ち上がる断崖
-  const cliff = new THREE.Mesh(GEO.hexCliff, M.cliff);
-  cliff.position.set(h.x, TOP_Y - .66, h.z);
-  cliff.castShadow = true; cliff.receiveShadow = true;
-  boardGroup.add(cliff);
+  B(bins, 'cliffIn').push({x: h.x, y: TOP_Y - .66, z: h.z, sx: 1, sy: 1, sz: 1, c: new THREE.Color(1, 1, 1)});   // 19枚をまとめて1回で描く
 
   tileDecor(h, bins);
 
   if(h.number){
     const face = own(new THREE.MeshStandardMaterial({
-      map: makeNumberTexture(h.number), roughness: .85
+      map: makeNumberTexture(h.number), roughness: .92
     }));
+    if(!LITE){ face.bumpMap = face.map; face.bumpScale = .012; }     // 彫りの深さ
+    R3.tokenRim(h, bins);
     const disc = new THREE.Mesh(GEO.token, [M.tokenSide, face, M.tokenSide]);
-    disc.position.set(h.x, TOP_Y + .035, h.z);
+    disc.position.set(h.x, TOP_Y + .014, h.z);      // 地面に半分埋める
     // 円柱の上面はUVが90°ずれて貼られる（u←z, v←x）ため、そのままだと
     // 数字が横倒しになる。ここで起こして、文字の下が画面の下を向くようにする
     disc.rotation.y = Math.PI / 2;
@@ -5886,12 +5916,12 @@ function addHexVisual(h, bins){
 // 地面に接する低い物だけ影を受ける（高い物まで受けると影が濁る）
 const BIN_GEO = {face: 'head'};
 const BIN_FLAT = new Set(['outcropA', 'outcropB', 'outcropC', 'boulder', 'cragA', 'cragB', 'cragC', 'mine', 'scree']);
-const BIN_LEAF = new Set(['broadleafLeaf', 'broadleaf2Leaf', 'broadleaf3Leaf']);
-const BIN_RECV = new Set(['bush', 'rock', 'pit', 'mine', 'kiln', 'brickPile', 'brickStack', 'stump',
+const BIN_LEAF = new Set(['shrub', 'broadleafLeaf', 'broadleaf2Leaf', 'broadleaf3Leaf']);
+const BIN_RECV = new Set(['cliffIn', 'bush', 'rock', 'pit', 'mine', 'kiln', 'brickPile', 'brickStack', 'stump',
                           'outcropA', 'outcropB', 'outcropC', 'boulder', 'cragA', 'cragB', 'cragC']);
 /* 遠くの物を粗い形にする：羊・麦の株・麦束は三角形が多い。全体を見ている（引いている）間は粗い形を、
    寄ったときだけ細かい形を出す。切り替えは盤を引いた距離（CAM_FIT＝全体が収まる距離）の約8割   */
-const LOD_PAIR = {sheep2: 'sheep2Lo', wheatClump: 'wheatClumpLo', wheatSheaf: 'wheatSheafLo'};
+const LOD_PAIR = {sheep2: 'sheep2Lo', wheatSheaf: 'wheatSheafLo'};
 let LODS = [], CAM_FIT = 14;
 function updateLod(){
   const far = !!(+CFG.lod) && cam.dist > CAM_FIT * .78;
@@ -5900,14 +5930,15 @@ function updateLod(){
 function addAllInstanced(bins){
   Object.keys(bins).forEach(k => {
     const im = addInstanced(GEO[BIN_GEO[k] || k], bins[k], BIN_RECV.has(k),
-                            BIN_LEAF.has(k) ? M.leaf : BIN_FLAT.has(k) ? M.decorFlat : M.decor);
+                            k === 'cliffIn' ? M.cliff : k === 'shrub' ? M.leafRound : k === 'wheatClump' ? M.wheat : BIN_LEAF.has(k) ? M.leaf : BIN_FLAT.has(k) ? M.decorFlat : k === 'rock' ? M.rockSmooth : M.decor);
     if(im && LOD_PAIR[k]){
       const lo = addInstanced(GEO[LOD_PAIR[k]], bins[k], BIN_RECV.has(k), M.decor);
       lo.name = k + 'Lo';
       LODS.push({hi: im, lo});
     }
+    if(im && k === 'wheatClump'){ im.customDepthMaterial = M.wheatDepth; im.receiveShadow = true; }
     if(im) im.name = k;      // 計測で何の部品か分かるように名前を付ける
-    if(im && BIN_LEAF.has(k)){ im.customDepthMaterial = M.leafDepth; im.receiveShadow = true; }
+    if(im && BIN_LEAF.has(k)){ im.customDepthMaterial = M.leafDepth; im.receiveShadow = k !== 'shrub'; }
   });
 }
 
@@ -5933,34 +5964,18 @@ function outwardFrom(island, x, z){
 }
 
 function buildShore(bins, only){
-  const sc = document.createElement('canvas');
-  sc.width = sc.height = 256;
-  const sx = sc.getContext('2d');
-  // 島の外周（半径5前後＝画像の0.63あたり）に波打ち際の白みを置く
-  const grd = sx.createRadialGradient(128, 128, 20, 128, 128, 128);
-  grd.addColorStop(0,   'rgba(150,240,244,.22)');
-  grd.addColorStop(.50, 'rgba(126,228,238,.19)');
-  grd.addColorStop(.63, 'rgba(222,249,252,.19)');   // 波打ち際の白み
-  grd.addColorStop(.73, 'rgba(112,214,230,.12)');
-  grd.addColorStop(.87, 'rgba(92,198,216,.045)');
-  grd.addColorStop(1,   'rgba(80,190,210,0)');
-  sx.fillStyle = grd; sx.fillRect(0, 0, 256, 256);
-  // 島ごとに浅瀬を敷く。群島なので、盤の中心に1枚では足りない
-  Object.entries(G.islandCenter || {}).forEach(([isle, c]) => {
-    // めくったタイルだけを足すときは、その島の浅瀬だけ敷く
-    if(only && !G.hexes.some(h => only.has(h.id) && h.island === isle)) return;
-    const n = G.hexes.filter(h => h.land && h.island === isle).length;
-    const size = G.explore ? (isle === 'main' ? 13 : 3.6) : G.islands.length ? 5.2 + n * .72 : 16;
-    const shoal = new THREE.Mesh(
-      own(new THREE.PlaneGeometry(size, size)),
-      own(new THREE.MeshBasicMaterial({
-        map: own(new THREE.CanvasTexture(sc)), transparent: true, depthWrite: false
-      })));
+  // 浅瀬：陸のタイルの形をぼかして敷く。岸に近いほど底の砂が透け、沖へ向かって海の色に溶ける
+  const land = G.hexes.filter(h => h.land && !h.hidden && (!only || only.has(h.id)));
+  if(land.length){
+    const pad = 2.4, x0 = Math.min(...land.map(h => h.x)) - pad, x1 = Math.max(...land.map(h => h.x)) + pad;
+    const z0 = Math.min(...land.map(h => h.z)) - pad, z1 = Math.max(...land.map(h => h.z)) + pad;
+    const shoal = new THREE.Mesh(own(new THREE.PlaneGeometry(x1 - x0, z1 - z0)), own(new THREE.MeshBasicMaterial({
+      map: own(new THREE.CanvasTexture(R3.shoalCanvas(land, x0, z0, x1 - x0, z1 - z0))), transparent: true, depthWrite: false})));
     shoal.rotation.x = -Math.PI / 2;
-    shoal.position.set(c.x, -.17, c.z);
+    shoal.position.set((x0 + x1) / 2, -.17, (z0 + z1) / 2);
     shoal.renderOrder = 2;
     boardGroup.add(shoal);
-  });
+  }
 
   // 陸と海（または盤外）の境目に岩を積み、断崖に厚みを持たせる
   G.edges.filter(e => {
@@ -5997,6 +6012,7 @@ function buildShore(bins, only){
    全部を1枚のメッシュにまとめ、明るさだけを寄せては引く波のように揺らす（頂点は動かさない） */
 // 港：桟橋・杭・木札に加え、沖に小舟を1艘浮かべる
 function buildPorts(){
+  const pier = [];      // 桟橋は全部の港をまとめて1つの形にする
   G.ports.forEach((p, pi) => {
     const e = G.edges[p.edge];
     const a = G.vertices[e.v[0]], b = G.vertices[e.v[1]];
@@ -6009,22 +6025,9 @@ function buildPorts(){
     [a, b].forEach(v => {
       const dx = px - v.x, dz = pz - v.z;
       const len = Math.hypot(dx, dz);
-      const plank = new THREE.Mesh(own(new THREE.BoxGeometry(len, .05, .17)), M.dock);
-      plank.position.set((v.x + px) / 2, .19, (v.z + pz) / 2);
-      plank.rotation.y = -Math.atan2(dz, dx);
-      plank.castShadow = true;
-      boardGroup.add(plank);
-      const peg = new THREE.Mesh(GEO.peg, M.dockDark);
-      peg.position.set(v.x, .15, v.z);
-      peg.castShadow = true;
-      boardGroup.add(peg);
+      R3.pier(pier, (v.x + px) / 2, .19, (v.z + pz) / 2, len, .17, -Math.atan2(dz, dx));
     });
-
-    const deck = new THREE.Mesh(GEO.deck, M.dock);
-    deck.position.set(px, .18, pz);
-    deck.rotation.y = face;
-    deck.castShadow = true; deck.receiveShadow = true;
-    boardGroup.add(deck);
+    R3.pier(pier, px, .19, pz, .62, .44, face);
 
     // 木札：真上から読める向きに寝かせる。
     // 箱の面は [+X,-X,+Y,-Y,+Z,-Z] の6つに分かれるので、上面だけに絵を貼る
@@ -6048,49 +6051,17 @@ function buildPorts(){
     boardGroup.add(boat);
     bobbers.push({obj: boat, y: -.24, ph: pi * 1.7});
   });
+  if(pier.length){
+    const m = new THREE.Mesh(own(mergeParts(pier)), M.pier);
+    m.castShadow = m.receiveShadow = true;
+    boardGroup.add(m);
+  }
 }
 
 /* --- 盗賊 --------------------------------------------------- */
 /* 頭巾をかぶった外套の男。裾の広がった外套、頭巾の奥の暗い顔と光る目、
    赤い帯。組の原点は地面から .25 上（位置合わせは従来のまま）            */
-function makeRobber(){
-  const g = new THREE.Group();
-  const cloak = M.robCloak || (M.robCloak = new THREE.MeshStandardMaterial({color: 0x2c2b33, roughness: .82}));
-  const cloak2 = M.robCloak2 || (M.robCloak2 = new THREE.MeshStandardMaterial({color: 0x3a3842, roughness: .8}));
-  const dark = M.robFace || (M.robFace = new THREE.MeshBasicMaterial({color: 0x07070a}));
-  const eye = M.robEye || (M.robEye = new THREE.MeshBasicMaterial({color: 0xffc34a}));
-  const G0 = -.25;
-  const prof = [[0, 0], [.16, 0], [.172, .015], [.15, .07], [.118, .18], [.1, .27], [.092, .31], [.06, .335], [0, .34]]
-    .map(q => new THREE.Vector2(q[0], q[1]));
-  const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), cloak);
-  body.position.y = G0;
-  // 外套のひだ：細い筋を縦に数本
-  for(let i = 0; i < 7; i++){
-    const a = i / 7 * 6.283 + .3;
-    const f = new THREE.Mesh(GEO.shipSpar || new THREE.CylinderGeometry(.008, .008, 1, 5), cloak2);
-    f.scale.set(1.4, .2, 1.4);
-    f.position.set(Math.cos(a) * .135, G0 + .1, Math.sin(a) * .135);
-    f.rotation.set(Math.sin(a) * -.2, 0, Math.cos(a) * .2);
-    g.add(f);
-  }
-  const sash = new THREE.Mesh(new THREE.CylinderGeometry(.106, .112, .03, 24), M.robberRim);
-  sash.position.y = G0 + .2;
-  const hood = new THREE.Mesh(new THREE.SphereGeometry(.09, 18, 12), cloak);
-  hood.scale.set(1, 1.12, 1.05); hood.position.y = G0 + .4;
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(.05, .12, 12), cloak);
-  tip.position.set(0, G0 + .44, -.06); tip.rotation.x = -1.1;
-  const face = new THREE.Mesh(new THREE.SphereGeometry(.062, 16, 10), dark);
-  face.scale.set(1, 1.05, .6); face.position.set(0, G0 + .39, .05);
-  const e1 = new THREE.Mesh(new THREE.SphereGeometry(.009, 8, 6), eye);
-  e1.position.set(-.02, G0 + .4, .088);
-  const e2 = e1.clone(); e2.position.x = .02;
-  // 足もとの赤い輪（どのタイルにいるかを遠くからでも読めるように）
-  const band = new THREE.Mesh(GEO.rBand, M.robberRim); band.position.y = G0 + .025;
-  band.scale.set(1.05, .5, 1.05);
-  g.add(body, sash, hood, tip, face, e1, e2, band);
-  g.traverse(o => { if(o.material !== dark && o.material !== eye) o.castShadow = true; });
-  return g;
-}
+function makeRobber(){ return R3.robber(-.25); }
 
 function updateRobberMesh(){
   const h = G.hexes.find(x => x.robber);
@@ -6199,13 +6170,14 @@ function playerMats(p){
   // 壁は持ち主の色を少し起こした明るい色、屋根は同系の濃い色。
   // 生成りに寄せすぎると誰の建物か分からなくなるので、色味は残す
   // 壁は漆喰のむら、屋根は瓦の段を灰色の絵で掛け合わせる（色は持ち主のまま）
-  if(!M.plasterTex){ M.plasterTex = canvasTex(plasterCanvas()); M.roofTex = canvasTex(roofCanvas()); }
+  if(!M.plasterTex) M.plasterTex = canvasTex(plasterCanvas());
   p._mats = {
-    body: mk(body, .72),
-    wall: mk(body.clone().lerp(new THREE.Color(0xf6f1e4), .34), .82,
+    body: mk(body, .72, {map: M.woodTex}),
+    wall: mk(body.clone().lerp(new THREE.Color(0xe9dec6), .88), .92,
              LITE ? {map: M.plasterTex} : {map: M.plasterTex, bumpMap: M.plasterTex, bumpScale: .01}),
-    roof: mk(body.clone().multiplyScalar(.58), .86,
-             LITE ? {map: M.roofTex} : {map: M.roofTex, bumpMap: M.roofTex, bumpScale: .02}),
+    roof: mk(body.clone().lerp(new THREE.Color(0x8a7a68), .1), .78, {map: M.woodTex, vertexColors: true}),
+    top: mk(body.clone().lerp(new THREE.Color(0x8a7a68), .1), .78),      // 頂点の色を持たない形の屋根用
+    road: mk(body.clone().lerp(new THREE.Color(0x8a7a68), .1), .8, {map: M.woodTex, vertexColors: true}),
     flag: mk(body, .6, {emissive: body.clone().multiplyScalar(.22), side: THREE.DoubleSide})
   };
   return p._mats;
@@ -6226,53 +6198,14 @@ function addFlag(g, p, h){
 /* 建物は材質ごとに1つの形へまとめて描く（開拓地・都市とも3回。以前は部品ごとで8〜12回）。
    壁（漆喰の絵）と屋根（瓦の絵）は形が全プレイヤー共通なので1度だけ作る。
    扉・窓・煙突・旗ざおと旗は頂点の色で塗り分け、持ち主ごとに1つ作る。旗はもうはためかせない      */
-const BLD = {};
-const BLD_KIND = {
-  s: {
-    wall: [[GEO_k('sBase'), [0, .125, 0]]],
-    roof: [[GEO_k('sRoof'), [0, .265, 0]], [GEO_k('sEave'), [0, .258, 0]]],
-    flagH: .82
-  },
-  c: {
-    wall: [[GEO_k('cBase'), [-.06, .145, 0]], [GEO_k('cWing'), [.21, .095, .13]], [GEO_k('cTower'), [.16, .25, -.16]]],
-    roof: [[GEO_k('cRoof'), [-.06, .29, 0]], [GEO_k('cEave'), [-.06, .285, 0]],
-           [GEO_k('cWingR'), [.21, .26, .13], [0, Math.PI / 4, 0]], [GEO_k('cSpire'), [.16, .68, -.16], [0, Math.PI / 4, 0]]],
-    flagH: 1.02
-  }
-};
-function GEO_k(name){ return {name}; }
-function bldShell(kind){
-  if(BLD[kind]) return BLD[kind];
-  const d = BLD_KIND[kind];
-  const mk = list => mergeParts(list.map(q => part(GEO[q[0].name], 0xffffff, q[1], q[2] || null, null, true)));
-  return (BLD[kind] = {wall: mk(d.wall), roof: mk(d.roof)});
-}
-// 扉・窓・煙突（または冠）・旗ざお・旗。頂点の色で塗り、持ち主ごとに1つ
-function bldDetail(kind, p){
-  p._bld = p._bld || {};
-  if(p._bld[kind]) return p._bld[kind];
-  const body = new THREE.Color(p.color), flagC = body.clone().multiplyScalar(1.15);
-  const trunk = 0x5b4128, glass = 0xf3ece0, h = BLD_KIND[kind].flagH;
-  const list = kind === 's' ? [
-    part(GEO.door, trunk, [0, .085, .155]),
-    part(GEO.win, glass, [-.115, .175, .155]), part(GEO.win, glass, [.115, .175, .155]),
-    part(GEO.chim, body, [.12, .40, -.07])
-  ] : [
-    part(GEO.cCrown, body, [.16, .53, -.16]),
-    part(GEO.cDoor, trunk, [-.09, .095, .17]),
-    part(GEO.cWin, glass, [-.20, .20, .17]), part(GEO.cWin, glass, [.03, .20, .17]), part(GEO.cWin, glass, [.16, .38, -.055])
-  ];
-  list.push(part(GEO.pole, trunk, [0, 0, 0], null, [1, h, 1]),
-            part(GEO.flag, flagC, [.12, h - .11, 0]),
-            part(GEO.flag, flagC, [.12, h - .11, 0], [0, Math.PI / 2, 0]));
-  return (p._bld[kind] = mergeParts(list));
-}
+// 誰の物でもない建物（評議会の館・香辛料の村）。旗は立てない
+const FOLK = {council: {color: 0xa8483a, folk: true}, village: {color: 0xa98a55, folk: true}};
 function makeBuildingGroup(kind, p){
-  const mt = playerMats(p), sh = bldShell(kind);
+  const mt = playerMats(p), sh = R3.shell(kind);
   if(!M.bldVC) M.bldVC = new THREE.MeshStandardMaterial({vertexColors: true, roughness: .8, flatShading: true, side: THREE.DoubleSide});
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(sh.wall, mt.wall), new THREE.Mesh(sh.roof, mt.roof), new THREE.Mesh(bldDetail(kind, p), M.bldVC));
-  g.traverse(o => { o.castShadow = true; });
+  g.add(new THREE.Mesh(sh.wall, mt.wall), new THREE.Mesh(sh.roof, mt.roof), new THREE.Mesh(R3.detail(kind, p), M.bldVC));
+  g.children.forEach(o => { o.castShadow = o.receiveShadow = true; o.scale.setScalar(1.14); });
   return g;
 }
 
@@ -6309,30 +6242,11 @@ function replaceSettlementMesh(v, p){
 }
 
 // 街道。辺の長さは一定なのでジオメトリを1つ作って使い回す
-/* 道：角を丸めた板に、横木を何本か盛り上げて板張りの道に見せる。
-   色は材質（プレイヤー色）が持つので、形だけを作る（頂点色は使われない） */
-function makeRoadGeo(L){
-  const W = .155, H = .075, R = .04;
-  const sh = new THREE.Shape();
-  sh.moveTo(-L / 2 + R, -W / 2);
-  sh.lineTo(L / 2 - R, -W / 2); sh.quadraticCurveTo(L / 2, -W / 2, L / 2, -W / 2 + R);
-  sh.lineTo(L / 2, W / 2 - R);  sh.quadraticCurveTo(L / 2, W / 2, L / 2 - R, W / 2);
-  sh.lineTo(-L / 2 + R, W / 2); sh.quadraticCurveTo(-L / 2, W / 2, -L / 2, W / 2 - R);
-  sh.lineTo(-L / 2, -W / 2 + R); sh.quadraticCurveTo(-L / 2, -W / 2, -L / 2 + R, -W / 2);
-  const plank = new THREE.ExtrudeGeometry(sh, {depth: H - .02, bevelEnabled: true, bevelThickness: .01, bevelSize: .008, bevelSegments: 2, curveSegments: 5});
-  plank.rotateX(-Math.PI / 2);
-  plank.translate(0, -H / 2 + .01, 0);
-  const slat = new THREE.BoxGeometry(.034, .02, W + .016);
-  const parts = [part(plank, 0xffffff)];
-  const n = Math.max(3, Math.round(L / .16));
-  for(let i = 0; i < n; i++) parts.push(part(slat, 0xffffff, [(-.5 + (i + .5) / n) * (L - .08), H / 2 + .004, 0]));
-  return mergeParts(parts);
-}
 function addRoadMesh(e, p){
   const a = G.vertices[e.v[0]], b = G.vertices[e.v[1]];
   const len = Math.hypot(b.x - a.x, b.z - a.z);
-  if(!GEO.road) GEO.road = makeRoadGeo(len * .84);
-  const m = new THREE.Mesh(GEO.road, playerMats(p).body);
+  if(!GEO.road) GEO.road = R3.road(len * .84);
+  const m = new THREE.Mesh(GEO.road, playerMats(p).road);
   m.position.set((a.x + b.x) / 2, TOP_Y + .04, (a.z + b.z) / 2);
   m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
   m.castShadow = true; m.receiveShadow = true;
@@ -6543,10 +6457,7 @@ function makePipTexture(n){
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const x = c.getContext('2d');
-  x.fillStyle = '#f4eddc'; x.fillRect(0, 0, 128, 128);
-  x.fillStyle = 'rgba(120,100,70,.16)';
-  x.fillRect(0, 0, 128, 5); x.fillRect(0, 123, 128, 5);
-  x.fillRect(0, 0, 5, 128); x.fillRect(123, 0, 5, 128);
+  R3.boneFace(x);
   const P = 33, C = 64, Q = 95;
   const pos = {
     1: [[C, C]],
@@ -6556,8 +6467,7 @@ function makePipTexture(n){
     5: [[P, P], [Q, P], [C, C], [P, Q], [Q, Q]],
     6: [[P, P], [Q, P], [P, C], [Q, C], [P, Q], [Q, Q]]
   }[n];
-  x.fillStyle = n === 1 ? '#b23a22' : '#3a3226';
-  pos.forEach(q => { x.beginPath(); x.arc(q[0], q[1], 11, 0, 7); x.fill(); });
+  pos.forEach(q => R3.pip(x, q[0], q[1], n === 1));
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = 4;
   return t;
@@ -6565,7 +6475,7 @@ function makePipTexture(n){
 function initDice(){
   if(diceGroup) return;
   const mats = [1, 6, 2, 5, 3, 4].map(n => new THREE.MeshStandardMaterial({
-    map: makePipTexture(n), roughness: .5, metalness: .02, transparent: true
+    map: makePipTexture(n), roughness: .34, transparent: true
   }));
   // 角と辺を丸めた立方体。細かく割った箱の頂点を、内側の箱から一定の半径に押し出す
   const geo = new THREE.BoxGeometry(.62, .62, .62, 8, 8, 8);
@@ -6699,7 +6609,7 @@ function showPickables(){
   const mk = (x, y, z, r, data, color) => {
     const m = new THREE.Mesh(new THREE.SphereGeometry(r * 1.1, 14, 10),
       new THREE.MeshBasicMaterial({color, transparent:true, opacity:.9,
-                                   depthTest:false, depthWrite:false}));
+                                   depthTest:false, depthWrite:false, toneMapped:false}));   // 階調の補正を外す（かけると灰色に沈む）
     m.renderOrder = 40;
     m.position.set(x, y, z);
     m.userData = data;
@@ -6749,7 +6659,7 @@ function showPickables(){
     });
   } else if(G.mode === 'pirate'){
     G.hexes.forEach(h => {
-      if(h.land || h.pirate) return;               // 海賊は海のみ（P-2）
+      if(h.land || h.hidden || h.pirate) return;   // 海賊は海のみ（P-2）。霧はまだ海と決まっていない
       mk(h.x, .45, h.z, .22, {kind:'pirateHex', id:h.id}, 0x1d2730);
     });
   }
@@ -6766,7 +6676,12 @@ const cam = {theta: Math.PI * .5, phi: 0.92, dist: 14, target: new THREE.Vector3
    ------------------------------------------------------------ */
 /* 指で動かしすぎて値が壊れる（NaN）と、盤が消えて海だけになる。壊れたら直前の正常な視点へ戻す */
 const CAM_OK = {theta: Math.PI * .5, phi: .92, dist: 14, x: 0, z: 0};
+/* 盤を動かしている間だけ描く画素を減らす。止まって300ms たったら元の細かさに戻す。
+   動いている最中は目が追えないので、粗くなっても気づきにくい */
+const PIXR = {auto: 1, slow: [], base: 1, cur: 1, moved: -1e9, scale: .66};
 function applyCamera(){
+  PIXR.moved = performance.now();
+  if(typeof wake === "function") wake();
   if(![cam.theta, cam.phi, cam.dist, cam.target.x, cam.target.z].every(Number.isFinite)){
     cam.theta = CAM_OK.theta; cam.phi = CAM_OK.phi; cam.dist = CAM_OK.dist; cam.target.set(CAM_OK.x, 0, CAM_OK.z);
   } else {
@@ -6835,10 +6750,16 @@ function fitCamera(){
   CAM_FIT = hi;
   applyCamera();
 }
+// 画素の数だけ決め直す（見ている位置は動かさない）
+function resize0(){
+  PIXR.base = (matchMedia('(pointer: coarse)').matches ? 1 : Math.min(window.devicePixelRatio, 1.5)) * PIXR.auto;
+}
 function resize(){
   if(typeof layoutSeats === 'function') layoutSeats();
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setPixelRatio(matchMedia('(pointer: coarse)').matches ? 1 : Math.min(window.devicePixelRatio, 1.5));   // 高解像度の端末で描く画素を減らす（2倍→1.5倍）
+  resize0();   // 高解像度の端末で描く画素を減らす（2倍→1.5倍）
+  PIXR.cur = PIXR.base;
+  renderer.setPixelRatio(PIXR.cur);
   renderer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -6912,7 +6833,7 @@ function onKey(e){
     if(selecting){
       // ネット対戦では、やめる操作も全員の端末で同じ順に行う
       if(NET.on) netInput({t:'esc'});
-      else cancelSelecting();
+      else { SAVE.add({t:'esc'}); cancelSelecting(); }
       e.preventDefault();
       return;
     }
@@ -7154,6 +7075,7 @@ function pickOnce(d){
   if(now - lastPickAt < 400) return;       // 1回のタップで続けて置かれるのを防ぐ
   lastPickAt = now;
   if(NET.on){ netPick(d); return; }
+  SAVE.pick(d);
   handlePick(d);
 }
 function tryPick(cx, cy){
@@ -7232,7 +7154,7 @@ async function handlePick(d){
         G.setupNeeds = 'road';
         G.mode = 'road';
         render();
-        showHint('つながる街道を1本置く');
+        showHint('街道を1本、のばす');
       } else {
         placeSettlement(d.id, pid);
         G.mode = null;
@@ -7368,6 +7290,27 @@ function ambientStep(t, dt){
   }
 }
 
+/* 最初の1枚の前に、描き方の組み立て（シェーダー）を材質1つずつ、間を空けて済ませる。
+   まとめて行うと画面が2〜5秒固まり、その間は表紙のボタンも押せない                    */
+function warmUp(){
+  renderer.debug.checkShaderErrors = false;      // 出来を1つずつ確かめると、そのたびに待たされる
+  const seen = new Set(), jobs = [];
+  scene.traverse(o => {
+    if(!o.material) return;
+    const ms = Array.isArray(o.material) ? o.material : [o.material], key = ms.map(m => m.uuid).join() + !!o.isInstancedMesh;
+    if(!seen.has(key)){ seen.add(key); jobs.push(o); }
+  });
+  const step = () => {
+    const t0 = performance.now();
+    while(jobs.length && performance.now() - t0 < 30){
+      const o = jobs.shift(), part = Object.create(scene);
+      part.traverse = f => f(o);
+      try{ renderer.compile(part, camera); }catch(e){ jobs.length = 0; }
+    }
+    if(jobs.length) setTimeout(step, 16); else requestAnimationFrame(animate);
+  };
+  step();
+}
 function animate(t){
   requestAnimationFrame(animate);
   t = t || 0;
@@ -7376,6 +7319,13 @@ function animate(t){
   if(t - SHADOW.frameT < (idle ? 120 : FPS_GAP)) return;      // 60fps 上限（ジッタで60Hzが間引かれないよう12ms）（時間は prevT からの差で進むので動きは変わらない）
   SHADOW.frameT = t;
   const dt2 = Math.max(0, (t - prevT) / 1000); prevT = t;
+  // 重い端末では画素を少しずつ減らして動きを保つ（動いている間の40枚の真ん中が毎秒28枚を切ったら1段）
+  if(idle || dt2 > .25) PIXR.slow.length = 0;
+  else if(PIXR.slow.push(dt2) >= 40){
+    const mid = PIXR.slow.sort((a, b) => a - b)[20];
+    PIXR.slow.length = 0;
+    if(mid > .036 && PIXR.auto > .72 && t > 12000){ PIXR.auto -= .14; resize0(); }
+  }
   // トゥイーンを進める
   for(let i = tweens.length - 1; i >= 0; i--){
     const tw = tweens[i];
@@ -7411,6 +7361,14 @@ function animate(t){
     renderer.shadowMap.needsUpdate = true;
     SHADOW.dirty = false; SHADOW.last = t;
   }
+  {
+    const want = (performance.now() - PIXR.moved < 300) ? PIXR.base * PIXR.scale : PIXR.base;
+    if(Math.abs(want - PIXR.cur) > .01){
+      PIXR.cur = want;
+      renderer.setPixelRatio(want);
+      renderer.setSize(window.innerWidth, window.innerHeight, false);   // 画面上の大きさ(CSS)は変えず、描く画素数だけ変える
+    }
+  }
   const c0 = PERF.on ? performance.now() : 0;
   renderer.render(scene, camera);
   if(PERF.on) perfReport(t, performance.now() - c0);
@@ -7432,12 +7390,12 @@ const LOG_ICON = [
 ];
 function logIcon(msg){
   const hit = LOG_ICON.find(([re]) => re.test(msg));
-  return hit ? hit[1] : '·';
+  return hit ? hit[1] : '';
 }
 function renderLog(){
   const el = $('logline');
   const msg = LOGQ.cur !== null ? LOGQ.cur : (G.log.length ? G.log[G.log.length - 1] : '');
-  el.textContent = msg ? logIcon(msg) + ' ' + msg : '';
+  el.textContent = msg ? (logIcon(msg) + ' ' + msg).trim() : '';
   if(LOGQ.wait.length){                     // まだ控えている件数を出しておく
     const n = document.createElement('span');
     n.className = 'qn';
@@ -7482,7 +7440,7 @@ function phaseText(){
 }
 
 function costLabel(kind){
-  return Object.entries(COST[kind]).map(([r, n]) => RES_ICON[r] + n).join(' ');
+  return costText(COST[kind]);
 }
 
 function render(){
@@ -7502,14 +7460,14 @@ function render(){
     const mine = !p.cpu && p.id === viewPid() && !G.hidden;
     const vp = mine ? p.vp : p.vpPublic;
     const tags = [];
-    if(p.cpu) tags.push(`<span class="lvtag">${levelLabel(p)}</span>`);
+    if(p.cpu && levelLabel(p)) tags.push(`<span class="lvtag">${levelLabel(p)}</span>`);
     if(p.dev.length) tags.push(`<span class="lvtag">カード${p.dev.length}</span>`);
     if(G.longestId === p.id) tags.push('<span class="badge">最長交易路</span>');
     if(G.armyId === p.id) tags.push('<span class="badge">最大騎士力</span>');
     el.innerHTML =
       `<div class="row1">
          <span class="swatch" style="background:${p.css}"></span>
-         <span class="nm" style="color:${p.css}">${p.name}${p.id === G.turn && G.phase !== 'over' ? ' ◀' : ''}</span>
+         <span class="nm" style="color:${P_TXT[p.id]}">${p.name}${p.id === G.turn && G.phase !== 'over' ? ' ◀' : ''}</span>
          <span class="vp">${vp}/${G.vpTarget}</span>
        </div>
        <div class="row2">
@@ -7530,12 +7488,12 @@ function render(){
     ? `<div class="masked">手札は伏せています</div>`
     : RES.map(r => `
     <div class="res" data-res="${r}">
-      <span class="ico">${RES_ICON[r]}</span>
+      <span class="ico">${picRes(r)}</span>
       <span class="nm">${RES_JA[r]}</span>
       <span class="ct">${me.res[r]}</span>
     </div>`).join('') + (G.explore ? `
     <div class="res" data-res="gold">
-      <span class="ico">${RES_ICON.gold}</span>
+      <span class="ico">${picRes('gold')}</span>
       <span class="nm">${RES_JA.gold}</span>
       <span class="ct">${me.gold}</span>
     </div>` : '');
@@ -7566,17 +7524,25 @@ function renderActions(){
 
   const btn = (label, cost, on, opts = {}) => {
     const b = document.createElement('button');
-    b.innerHTML = `<span>${label}</span>` + (cost ? `<span class="cost">${cost}</span>` : '');
+    b.innerHTML = `<span>${label}</span>` + (cost ? `<span class="cost">${picCost(cost)}</span>` : '');
     if(opts.primary) b.className = 'primary';
     if(opts.active) b.classList.add('active');
     b.disabled = !!opts.disabled;
     b.onclick = on;
     box.appendChild(b);
+    box.dataset.n = box.children.length;
     return b;
   };
 
   if(!myTurn || G.busy){
-    btn(G.busy && myTurn ? '進行中…' : '相手の手番', '', () => {}, {disabled:true});
+    // 1人で遊んでいるときは、相手の手番を早送りできる。自分の番が来たら元の速さに戻る
+    if(cur && cur.cpu && !NET.on && G.phase !== 'over'){
+      const b = btn(FX.quick ? '早送り中' : '早送り', '', () => { FX.quick = !FX.quick; render(); }, {active: FX.quick});
+      b.classList.add('quick'); b.dataset.nolog = 1;
+      return;
+    }
+    FX.quick = false;
+    btn(G.phase === 'over' ? '決着' : myTurn ? '進行中…' : '相手の手番', '', () => {}, {disabled:true});
     return;
   }
   if(G.explore){ renderActionsX(btn, me); return; }
@@ -7627,7 +7593,7 @@ function renderActions(){
         {primary:G.mode !== 'pirate', active:G.mode === 'robber'});
     if(pirateOn()) btn('海賊を動かす', '海のタイル', () => { G.mode = 'pirate'; render(); showHint('移動先の海のタイルを選ぶ'); },
         {primary:G.mode === 'pirate', active:G.mode === 'pirate',
-         disabled:!G.hexes.some(h => !h.land && !h.pirate) || (G.seaSc && !sea8PirateAllowed(G.turn))});
+         disabled:!G.hexes.some(h => !h.land && !h.hidden && !h.pirate) || (G.seaSc && !sea8PirateAllowed(G.turn))});
     return;
   }
 
@@ -7638,7 +7604,7 @@ function renderActions(){
   const canShip = canAfford(me, 'ship') && me.stock.ship > 0 && validShipSpots(G.turn).length > 0;
   const movable = movableShips(G.turn);
 
-  btn(`街道 ${me.stock.road}/${STOCK.road}`, costLabel('road'), () => { G.mode = G.mode === 'road' ? null : 'road'; render(); },
+  btn(`街道 ${me.stock.road}/${STOCK.road}`, costLabel('road'), () => { G.mode = G.mode === 'road' ? null : 'road'; render(); if(G.mode) showHint('光る辺から選ぶ。もう一度押すと、やめる'); },
       {disabled:!canRoad, active:G.mode === 'road'});
   if(hasSea()) btn(`船 ${me.stock.ship}/${STOCK.ship}`, costLabel('ship'), () => { G.mode = G.mode === 'ship' ? null : 'ship'; render(); },
       {disabled:!canShip, active:G.mode === 'ship'});
@@ -7648,20 +7614,20 @@ function renderActions(){
     else { G.mode = 'shipPick'; G.shipFrom = null; showHint('動かす船を選ぶ'); }
     render();
   }, {disabled:!movable.length, active:G.mode === 'shipPick' || G.mode === 'shipMove'});
-  btn(`開拓地 ${me.stock.settlement}/${STOCK.settlement}`, costLabel('settlement'), () => { G.mode = G.mode === 'settlement' ? null : 'settlement'; render(); },
+  btn(`開拓地 ${me.stock.settlement}/${STOCK.settlement}`, costLabel('settlement'), () => { G.mode = G.mode === 'settlement' ? null : 'settlement'; render(); if(G.mode) showHint('光る地点から選ぶ。もう一度押すと、やめる'); },
       {disabled:!canSet, active:G.mode === 'settlement'});
-  btn(`都市 ${me.stock.city}/${STOCK.city}`, costLabel('city'), () => { G.mode = G.mode === 'city' ? null : 'city'; render(); },
+  btn(`都市 ${me.stock.city}/${STOCK.city}`, costLabel('city'), () => { G.mode = G.mode === 'city' ? null : 'city'; render(); if(G.mode) showHint('光る開拓地から選ぶ。もう一度押すと、やめる'); },
       {disabled:!canCity, active:G.mode === 'city'});
-  const devLabel = Object.entries(DEV_COST).map(([r, n]) => RES_ICON[r] + n).join(' ');
-  btn('発展カードを買う', devLabel, () => {
+  const devLabel = costText(DEV_COST);
+  btn('カードを引く', devLabel, () => {
     if(G.busy) return;
     buyDev(me); render(); openDev();
   }, {disabled: !canBuyDev(me)});
-  btn(`発展カード（${me.dev.length}）`, '', () => openDev(),
+  btn(`カード ${me.dev.length}`, '', () => openDev(),
       {disabled: me.dev.length === 0});
   if(G.seaSc) sea8Buttons(btn, me);
   btn('交易所', '', () => openTrade());
-  if(G.players.length > 1) btn('開拓者と交渉', '', () => openNego());
+  if(G.players.length > 1) btn('交渉', '', () => openNego());
   btn('手番を終える', '', async () => {
     if(G.busy) return;
     G.mode = null; G.busy = true; render();
@@ -7672,6 +7638,7 @@ function renderActions(){
 
 async function banner(text, hold){
   if(!FX.anim){ return; }
+  if(FX.quick) hold = Math.min(hold || 700, 400);
   const el = $('banner');
   $('bannerText').textContent = text;
   el.classList.add('show');
@@ -7692,7 +7659,7 @@ async function showDevPlay(p, type, detail, note){
   el.style.setProperty('--pc', p.css);
   el.innerHTML =
     `<div class="who"><i></i><span></span></div>
-     <div class="ic">${DEV_ICON[type] || ''}</div>
+     <div class="ic">${picDev(type)}</div>
      <div class="nm">${DEV_JA[type] || ''}${note ? `<small>${note}</small>` : ''}</div>
      <div class="ds"></div>`;
   el.querySelector('.who span').textContent = p.name;       // 名前は入力できるので直に入れない
@@ -7713,10 +7680,10 @@ async function showDevPlay(p, type, detail, note){
   void el.offsetWidth;
   el.style.transitionProperty = 'transform, opacity';
   const IN = 420, HOLD = 950, OUT = 280;
-  el.style.transitionDuration = Math.round(IN * FX.mult) + 'ms';
+  el.style.transitionDuration = Math.round(IN * pace()) + 'ms';
   put(cx, cy, 1, 0, 1);
   await wait(IN + HOLD);
-  el.style.transitionDuration = Math.round(OUT * FX.mult) + 'ms';
+  el.style.transitionDuration = Math.round(OUT * pace()) + 'ms';
   put(cx, cy - 28, 1.06, 0, 0);
   await wait(OUT);
   el.remove();
@@ -7738,16 +7705,17 @@ function flyDevCard(pid){
   void el.offsetWidth;                       // 出発点を確定させてから動かす
   el.style.transitionProperty = 'transform, opacity';
   const FLY = 480;
-  el.style.transitionDuration = Math.round(FLY * FX.mult) + 'ms';
+  el.style.transitionDuration = Math.round(FLY * pace()) + 'ms';
   el.style.transform = `translate(-50%,-50%) translate(${to.x}px,${to.y}px) scale(1)`;
   el.style.opacity = '1';
-  setTimeout(() => { el.style.opacity = '0'; }, Math.round(FLY * FX.mult));
-  setTimeout(() => el.remove(), Math.round(FLY * FX.mult) + 400);
+  setTimeout(() => { el.style.opacity = '0'; }, Math.round(FLY * pace()));
+  setTimeout(() => el.remove(), Math.round(FLY * pace()) + 400);
 }
 
 /* 最大騎士力・最長交易路は盤面にも手札にも現れないので、取られたことに気づけない。
    進行は止めずに札だけ出す（勝敗判定の途中から呼ばれるため await できない） */
 function showAward(p, icon, text){
+  if(p) TALK.say(p.id, 'award');
   sfx('award');
   if(!FX.anim) return;
   const el = document.createElement('div');
@@ -7760,7 +7728,7 @@ function showAward(p, icon, text){
   setTimeout(() => {
     el.classList.remove('in'); el.classList.add('out');
     setTimeout(() => el.remove(), 320);
-  }, Math.round(1900 * FX.mult));
+  }, Math.round(1900 * pace()));
 }
 
 // 出目が決まるまで数字が回る。盤上では3Dのサイコロを同時に転がす
@@ -7844,7 +7812,7 @@ function flyBetween(moves){
         const midY = Math.min(a.y, b.y) - Math.max(60, Math.abs(b.x - a.x) * .18);
         const el = document.createElement('span');
         el.className = 'fly';
-        el.textContent = RES_ICON[m.res];
+        el.innerHTML = picRes(m.res);
         el.style.left = a.x + 'px';
         el.style.top = a.y + 'px';
         el.style.transitionDuration = '0ms';
@@ -7854,20 +7822,20 @@ function flyBetween(moves){
         // 山なりに見せるため、頂点をはさんで2段階で動かす
         requestAnimationFrame(() => requestAnimationFrame(() => {
           el.style.transitionTimingFunction = 'cubic-bezier(.2,.7,.5,1)';
-          el.style.transitionDuration = Math.round(RISE * FX.mult) + 'ms';
+          el.style.transitionDuration = Math.round(RISE * pace()) + 'ms';
           el.style.transform =
             `translate(${midX - a.x}px, ${midY - a.y}px) translate(-50%,-50%) scale(1.1)`;
           el.style.opacity = '1';
         }));
         setTimeout(() => {
           el.style.transitionTimingFunction = 'cubic-bezier(.5,0,.8,.4)';
-          el.style.transitionDuration = Math.round(FALL * FX.mult) + 'ms';
+          el.style.transitionDuration = Math.round(FALL * pace()) + 'ms';
           el.style.transform =
             `translate(${b.x - a.x}px, ${b.y - a.y}px) translate(-50%,-50%) scale(.72)`;
           el.style.opacity = '.15';
-        }, Math.round(RISE * FX.mult));
-        setTimeout(() => el.remove(), Math.round((RISE + FALL) * FX.mult) + 160);
-      }, Math.round(delay * FX.mult));
+        }, Math.round(RISE * pace()));
+        setTimeout(() => el.remove(), Math.round((RISE + FALL) * pace()) + 160);
+      }, Math.round(delay * pace()));
     }
     const key = m.from + '>' + m.to;
     if(!marked.includes(key)){ marked.push(key); markSeats(m.from, m.to, true); }
@@ -7911,10 +7879,10 @@ function flyResources(moves){
         const spread = (i - (list.length - 1) / 2) * 26;
         const el = document.createElement('span');
         el.className = 'fly';
-        el.textContent = RES_ICON[m.res];
+        el.innerHTML = picRes(m.res);
         el.style.left = from.x + 'px';
         el.style.top = from.y + 'px';
-        el.style.transitionDuration = Math.round(RISE * FX.mult) + 'ms';
+        el.style.transitionDuration = Math.round(RISE * pace()) + 'ms';
         el.style.transform = `translate(${spread}px, 6px) translate(-50%,-50%) scale(.35)`;
         el.style.opacity = '0';
         layer.appendChild(el);
@@ -7934,15 +7902,15 @@ function flyResources(moves){
         els.forEach(({el, m, spread}, i) => {
           setTimeout(() => {
             const to = receiverPoint(m.pid, m.res);
-            el.style.transitionDuration = Math.round(FLY * FX.mult) + 'ms';
+            el.style.transitionDuration = Math.round(FLY * pace()) + 'ms';
             el.style.transform =
               `translate(${to.x - from.x}px, ${to.y - from.y}px) translate(-50%,-50%) scale(.75)`;
             el.style.opacity = '0.12';
-            setTimeout(() => el.remove(), Math.round(FLY * FX.mult) + 120);
-          }, Math.round(i * 110 * FX.mult));
+            setTimeout(() => el.remove(), Math.round(FLY * pace()) + 120);
+          }, Math.round(i * 110 * pace()));
         });
-      }, Math.round((RISE + HOLD) * FX.mult));
-    }, Math.round(startAt * FX.mult));
+      }, Math.round((RISE + HOLD) * pace()));
+    }, Math.round(startAt * pace()));
   });
 
   return wait(last + 200);
@@ -8009,11 +7977,11 @@ function renderDev(){
     const el = document.createElement('div');
     el.className = 'devcard';
     el.innerHTML =
-      `<div class="t"><span class="nm">${DEV_JA[type]} ×${counts[type]}</span></div>
+      picDev(type) + `<div class="t"><span class="nm">${DEV_JA[type]} ×${counts[type]}</span></div>
        <div class="d">${DEV_DESC[type]}</div>`;
     if(type !== 'vp'){
       const b = document.createElement('button');
-      b.textContent = usable ? '使う' : (p.devPlayed ? 'この手番は使用済み' : '引いた手番は使えない');
+      b.textContent = usable ? '使う' : (p.devPlayed ? 'この手番は使用済み' : '次の手番から');
       b.disabled = !usable;
       b.style.marginTop = '.35rem';
       b.onclick = () => useDev(p, type);
@@ -8050,8 +8018,8 @@ function pickResources(title, text, count, filter){
         $('pickRes').appendChild(b);
       });
       $('pickSum').textContent = picks.length
-        ? '選択：' + picks.map(r => RES_JA[r]).join('・') + '（選んだ札をもう一度押すと外せる）'
-        : `${count}枚選ぶ`;
+        ? picks.map(r => RES_JA[r]).join('・')
+        : `あと${count}枚`;
       $('pickOk').disabled = picks.length !== count;
     };
     const close = v => {
@@ -8091,7 +8059,7 @@ async function useDev(p, type){
       G.mode = pirateOn() ? null : 'robber';
       G.busy = prevBusy;
       render();
-      showHint(pirateOn() ? '盗賊か海賊、どちらかを動かす' : '盗賊を動かすタイルを選ぶ');
+      showHint(pirateOn() ? '盗賊か海賊、どちらかを動かす' : '盗賊を、どこへ？');
       return;                       // 続きは盤面のクリックで進む
     }
     if(type === 'road'){
@@ -8109,7 +8077,7 @@ async function useDev(p, type){
       return;
     }
     if(type === 'plenty'){
-      const picks = await pickResources('収穫', '交易所から受け取る資源を2枚選ぶ。', 2,
+      const picks = await pickResources('収穫', '好きな資源を、2枚。', 2,
                                         r => G.bank[r] > 0);
       if(!picks){ return; }
       removeDev(p, card);
@@ -8120,7 +8088,7 @@ async function useDev(p, type){
       await lastFly;
     }
     if(type === 'monopoly'){
-      const picks = await pickResources('独占', '全員の手札から集める資源を1種選ぶ。', 1);
+      const picks = await pickResources('独占', 'どれを集める？', 1);
       if(!picks){ return; }
       removeDev(p, card);
       p.devPlayed = true;
@@ -8156,16 +8124,16 @@ function finishNego(v){
   if(r) r(v);
 }
 function openNego(prefill){
-  RES.forEach(r => { NEGO.give[r] = 0; NEGO.get[r] = 0; });
+  [...RES, 'gold'].forEach(r => { NEGO.give[r] = 0; NEGO.get[r] = 0; });
   const others = G.players.filter(p => p.id !== activeHuman());
   // こちらから持ちかけるときは常に全員へ問う（相手選びは不要）
   NEGO.to = others.length > 1 ? 'all' : others[0].id;
-  NEGO.depth = 0;
+  NEGO.depth = 0; NEGO.quit = false;
   if(prefill && typeof prefill === 'object' && prefill.give && prefill.get){
     NEGO.to = prefill.to;
     NEGO.depth = prefill.depth || 0;
-    RES.forEach(r => {
-      NEGO.give[r] = Math.min(G.players[activeHuman()].res[r], prefill.give[r] || 0);
+    dealItems().forEach(r => {
+      NEGO.give[r] = Math.min(heldOf(G.players[activeHuman()], r), prefill.give[r] || 0);
       NEGO.get[r]  = prefill.get[r] || 0;
     });
   }
@@ -8174,6 +8142,7 @@ function openNego(prefill){
   return new Promise(r => { negoStack.push(r); });
 }
 function closeNego(){
+  NEGO.quit = true;
   $('negoModal').classList.remove('show');
   finishNego(false);
 }
@@ -8199,7 +8168,7 @@ function renderNego(){
     }
     const b = document.createElement('button');
     b.innerHTML = `<span class="sw" style="background:${p.css}"></span>` +
-                  `<span class="who" style="color:${p.css}">${p.name}</span>`;
+                  `<span class="who" style="color:${P_TXT[p.id]}">${p.name}</span>`;
     if(p.id === meId){
       b.classList.add('self');
       b.disabled = true;
@@ -8222,26 +8191,29 @@ function renderNego(){
 
   $('negoTable').innerHTML =
     `<tr><th></th><th>渡す</th><th>もらう</th></tr>` +
-    RES.map(r => `<tr>
-      <td class="rname">${RES_ICON[r]} ${RES_JA[r]}</td>
-      <td>${step('give', r, me.res[r])}</td>
+    dealItems().map(r => `<tr>
+      <td class="rname">${picRes(r)} ${RES_JA[r]}</td>
+      <td>${step('give', r, heldOf(me, r))}</td>
       <td>${step('get', r, 4)}</td>
     </tr>`).join('');
 
   $('negoTable').querySelectorAll('button').forEach(b => {
     b.onclick = () => {
       const k = b.dataset.k, r = b.dataset.r, d = +b.dataset.d;
-      const max = k === 'give' ? me.res[r] : 4;
+      const max = k === 'give' ? heldOf(me, r) : 4;
       NEGO[k][r] = Math.max(0, Math.min(max, NEGO[k][r] + d));
       renderNego();
     };
   });
 
   const g = bundleText(NEGO.give), t = bundleText(NEGO.get);
-  const toName = target ? `<span style="color:${target.css}">${target.name}</span>` : '全員';
+  const toName = target ? `<span style="color:${P_TXT[target.id]}">${target.name}</span>` : '全員';
   $('negoSummary').innerHTML =
-    (g === 'なし' && t === 'なし') ? '渡す資源ともらう資源を選ぶ'
+    (g === 'なし' && t === 'なし') ? '何を渡して、何をもらう？'
       : `${toName}へ ${g} を渡し、${t} をもらう`;
+  $('doNego').disabled = g === 'なし' && t === 'なし';
+  document.querySelector('#negoModal p').textContent =
+    (NEGO.depth || 0) > 0 ? 'この条件なら、と返す。' : '全員に持ちかける。乗るかどうかは、相手次第。';
   $('doNego').textContent = (NEGO.depth || 0) > 0 ? '条件を返す' : '持ちかける';
   document.querySelector('#negoModal h2').textContent =
     (NEGO.depth || 0) > 0 ? '条件を返す' : '開拓者との交渉';
@@ -8279,21 +8251,22 @@ function showReplies(me, give, get, replies){
     const ctr = replies.filter(r => r.kind === 'counter').length;
     $('repliesNote').textContent =
       `${bundleText(give)} ↔ ${bundleText(get)} への返答。` +
-      (yes || ctr ? '成立させたい相手を選ぶ。' : '応じる相手はいなかった。');
+      (yes || ctr ? 'だれと組む？' : 'だれも乗らなかった。');
+    if(!yes && !ctr) TALK.any('refuse', .8);
     const box = $('repliesList');
     box.innerHTML = '';
     replies.forEach(r => {
       const el = document.createElement('div');
       el.className = 'reply' + (r.kind === 'no' || r.kind === 'nohave' ? ' no' : '');
       const ans =
-        r.kind === 'yes'     ? 'この条件で応じる'
+        r.kind === 'yes'     ? 'その条件で乗る'
       : r.kind === 'counter' ? `条件つき：${bundleText(r.c.gains)} を渡し、${bundleText(r.c.gives)} をもらう`
-      : r.kind === 'nohave'  ? '求められた資源を持っていない'
+      : r.kind === 'nohave'  ? '持っていない'
       :                        '断る';
       el.innerHTML =
         `<div class="top">
            <span class="swatch" style="background:${r.p.css}"></span>
-           <span class="nm" style="color:${r.p.css}">${r.p.name}</span>
+           <span class="nm" style="color:${P_TXT[r.p.id]}">${r.p.name}</span>
          </div>
          <div class="ans">${ans}</div>`;
       if(r.kind === 'yes' || r.kind === 'counter'){
@@ -8301,7 +8274,7 @@ function showReplies(me, give, get, replies){
         const t2 = r.kind === 'yes' ? get  : r.c.gives;
         const b = document.createElement('button');
         const payable = canPay(me, g2);
-        b.textContent = payable ? 'これで成立させる' : '手持ちが足りない';
+        b.textContent = payable ? 'これで決める' : '手持ちが足りない';
         b.disabled = !payable;
         b.onclick = () => {
           $('repliesModal').classList.remove('show');
@@ -8339,9 +8312,9 @@ async function proposeNego(){
   const me = G.players[activeHuman()];
   const target = NEGO.to === 'all' ? null : G.players[NEGO.to];
   const give = {}, get = {};
-  RES.forEach(r => { if(NEGO.give[r]) give[r] = NEGO.give[r]; if(NEGO.get[r]) get[r] = NEGO.get[r]; });
+  dealItems().forEach(r => { if(NEGO.give[r]) give[r] = NEGO.give[r]; if(NEGO.get[r]) get[r] = NEGO.get[r]; });
   if(!Object.keys(give).length || !Object.keys(get).length){
-    $('negoSummary').textContent = '渡す資源ともらう資源を両方選ぶ';
+    $('negoSummary').textContent = '渡す物と、もらう物。両方を決めてから';
     return;
   }
   if(!canPay(me, give)){ $('negoSummary').textContent = '手持ちが足りない'; return; }
@@ -8384,7 +8357,7 @@ async function proposeNego(){
     if(!target.cpu){
       // 出せない相手には聞かずに断る（設定「出せない交渉」が自動で断る）
       if(!canPay(target, get) && netPref(target.id, 'autoNo')){
-        log(`${target.name}は出せる資源がなく断った`);
+        log(`${target.name}は出せる資源がなく、自動で断った`);
         await banner(`${target.name}は持っていない`, 900);
         finish(false);
         return;
@@ -8476,10 +8449,10 @@ function askHuman(from, gives, wants, note, allowCounter){
     const responder = G.players[activeHuman()];
     const payable = canPay(responder, wants);
     $('offerTitle').innerHTML =
-      `<span style="color:${from.css}">${from.name}</span>` + (note ? 'の返答' : 'からの提案');
+      `<span style="color:${P_TXT[from.id]}">${from.name}</span>` + (note ? 'の返答' : 'からの提案');
     $('offerText').innerHTML =
       (note ? note + '。' : '') +
-      `<span style="color:${from.css}">${from.name}</span>は ` +
+      `<span style="color:${P_TXT[from.id]}">${from.name}</span>は ` +
       `${bundleText(gives)} を渡す代わりに、${bundleText(wants)} を求めている。`;
     const cbtn = $('offerCounter');
     cbtn.style.display = allowCounter === false ? 'none' : '';
@@ -8517,7 +8490,7 @@ function drawTradePicks(){
       const rate = tradeRate(me, r);
       const b = document.createElement('button');
       const short = side === 'give' ? `×${rate}` : '×1';
-      b.innerHTML = `<span class="ic">${RES_ICON[r]}</span>` +
+      b.innerHTML = `<span class="ic">${picRes(r)}</span>` +
                     `<span class="nm">${RES_JA[r]}</span>` +
                     `<span class="ct">${short}</span>`;
       if(side === 'give') b.disabled = me.res[r] < rate;
@@ -8593,13 +8566,13 @@ const OPTS = {
   optSound: {key:'sound',    live:true, items:[[1,'鳴らす'],[0,'鳴らさない']]},
   optInvert: {key:'invertY', live:true, items:[[1,'逆にする'],[0,'標準']]},
   // 影を切ると描画が軽くなる（スマホ向け）
-  optShadow: {key:'shadow', live:true, items:[[0,'出さない（軽い）'],[1,'出す']]},
+  optShadow: {key:'shadow', live:true, items:[[0,'なし'],[1,'あり']]},
   // 描画の上限。30にすると軽い（動きは少し粗くなる）
-  optFps: {key:'fps', live:true, items:[[30,'30（軽い）'],[60,'60']]},
+  optFps: {key:'fps', live:true, items:[[30,'軽く'],[60,'なめらかに']]},
   // 遠くの羊・麦を粗い形にする（引いて見ている間だけ。寄ると細かい形に戻る）
-  optLod: {key:'lod', live:true, items:[[1,'粗くする（軽い）'],[0,'しない']]},
+  optLod: {key:'lod', live:true, items:[[1,'軽く'],[0,'細かく']]},
   // 凹凸・雲の影・海面の細かさ。盤を作るときに決まるので、再読み込みで反映
-  optFine: {key:'fine', live:true, items:[[0,'簡素に（軽い）'],[1,'細かく']], onChange: () => showHint('再読み込みすると反映される')},
+  optFine: {key:'fine', live:true, items:[[0,'軽く'],[1,'細かく']], onChange: () => showHint('次に開いたときから変わる')},
   // PCのホイール。盤が広いので、拡大縮小ではなく移動に割り当てられるようにした
   optWheel: {key:'wheelPan', live:true, items:[[0,'拡大縮小'],[1,'盤を動かす']]},
   // 持っていない資源を求められたときの扱い。既定は自動で断る（聞かれても応じようがないため）
@@ -8802,7 +8775,7 @@ function renderSetupModal(){
         saveCfg();
         aiLoadModels();          // 打ち終えた頃に一覧を取り直す
       };
-      if(keyNote) keyNote.textContent = 'このPCにだけ保存する。未入力なら段位AIはHardとして動く。';
+      if(keyNote) keyNote.textContent = 'この端末にだけ残る。空なら、AIはHardとして打つ。';
     }
   }
   renderAiModels();
@@ -8850,7 +8823,10 @@ function openSetup(){
 
 async function start(){
   applySpeed();
+  FX.quick = false;
+  SAVE.begin();
   newGame();
+  STAT.reset(); TALK.reset();
   buildScene();
   const n = G.players.length;
   log(`島に着いた。${n}人で開拓を始める`);
@@ -8863,7 +8839,7 @@ async function start(){
     G.busy = false;
     if(G.phase !== 'over') render();
   }
-  if(!G.explore && !G.players[G.turn].cpu && !isHotSeat()) showHint('光る地点をタップして開拓地を置く');
+  if(!G.explore && !G.players[G.turn].cpu && !isHotSeat()) showHint('最初の開拓地は、どこに？');
 }
 
 /* ============================================================
@@ -8888,7 +8864,7 @@ const GOLD_BUYS = 2;                                     // T-3：金貨での�
 const AREA_JA = {north:'北の海域', south:'南の海域', main:'本島'};
 const TYPE_JA = {forest:'森林', hills:'丘陵', pasture:'牧草地', fields:'畑', mountains:'山地', sea:'海', gold:'金の川',
                  fish:'漁場', spice:'香辛料の村', council:'評議会の島'};
-const costX = kind => Object.entries(COST_X[kind]).map(([r, n]) => RES_ICON[r] + n).join(' ');
+const costX = kind => costText(COST_X[kind]);
 const xAfford = (p, kind) => Object.entries(COST_X[kind]).every(([r, n]) => p.res[r] >= n);
 function xPay(p, kind){
   Object.entries(COST_X[kind]).forEach(([r, n]) => { p.res[r] -= n; G.bank[r] += n; });
@@ -8930,7 +8906,7 @@ const X_PL_SOUTH = X_PL_NORTH.map(([r, u]) => [-r, u]);
    表の「表向き」の行が基本セットから2・5・9を1枚ずつ抜いた残りと一致することで確かめた */
 const AREA_LAND = {
   north: ['hills', 'forest', 'pasture', 'fields', 'mountains', 'mountains'],
-  south: ['hills', 'forest', 'pasture', 'pasture', 'fields', 'mountains']
+  south: ['hills', 'forest', 'pasture', 'fields', 'fields', 'mountains']
 };
 const AREA_NUMBERS = {north: [3, 4, 5, 6, 9, 10], south: [4, 5, 8, 9, 10, 11]};
 function dealArea(area, c){
@@ -8979,7 +8955,13 @@ function buildExploreBoard(){
   const cells = [];
   // 2回目以降は地形だけ混ぜてよい。数字の位置は変えない（公式のヒント）
   const types = (sc === 'landho' ? X_ISLAND : X_ISLAND_PL).map(c => c[2]);
-  if(CFG.board === 'random') shuffle(types);
+  // 魚を届けよ・香辛料を届けよ・探検者と海賊は、公式でも毎回地形を混ぜる（図に地形が無く、数字だけ描かれている）。
+  // 西の端の牧草地（6）は枠に印刷されているので動かさない（2025年版 任務の冊子 p.9 は「14枚を混ぜる」）
+  if(CFG.board === 'random' || ['fish', 'spice', 'explorers'].includes(sc)){
+    const fix = X_ISLAND.findIndex(c => c[0] === 0 && c[1] === -4), keep = types.splice(fix, 1)[0];
+    shuffle(types);
+    types.splice(fix, 0, keep);
+  }
   X_ISLAND.forEach((c, i) => cells.push({r: c[0], u: c[1], type: types[i], number: c[3], area: 'main', hidden: false}));
   lay.sea.forEach(c => cells.push({r: c[0], u: c[1], type: 'sea', number: null, area: null, hidden: false}));
   if(lay.council) cells.push({r: lay.council[0], u: lay.council[1], type: 'council', number: null, area: null, hidden: false});
@@ -9022,8 +9004,9 @@ function buildExploreBoard(){
           vpTarget: SCENARIOS[sc].vp, explore: true,
           scenario: sc,
           stacks: {north: areaNumbers('north'), south: areaNumbers('south')},
-          // 砦のチップ6枚の裏の数字は部品にしか書かれていない（判断：4・5・6・8・9・10）
-          lairTokens: shuffle([4, 5, 6, 8, 9, 10])};
+          /* 砦のチップ6枚の裏の数字。一覧は公開資料に無い。3（2025年版ルールブック p.13 の図）と5（2020年版 p.11 の図）は確認済み、
+             残りの4・6・8・9は推測。実物を見たら直す */
+          lairTokens: shuffle([3, 4, 5, 6, 8, 9])};
 }
 
 function initExploreState(){
@@ -9137,14 +9120,13 @@ function xSettlerSpots(pid){
   return out;
 }
 /* 船着き場・船が埋まっていても、中の自分の駒（入植者・船員）を手元に戻せば置ける（C-3）。
-   魚群と香辛料の袋は手元に戻せないので、それが載っている所は対象にしない。人の席だけが使う */
+   魚群と香辛料の袋も箱へ戻してよい。人の席だけが使う */
 function xClearSpots(pid, what){
   const out = [];
   const ok = (x, isBasin) => {
     const cargo = isBasin ? x.basin : x.cargo;
-    if(cargo === 'fish' || (x.sacks || 0) > 0) return false;
-    // 入植者を置く：何か載っている所。船員を置く：入植者が載っている所（船員2人なら、戻しても同じなので出さない）
-    return what === 'settler' ? (cargo === 'settler' || (x.crews || 0) > 0) : cargo === 'settler';
+    // 入植者を置く：何か載っている所。船員を置く：大きい駒か、袋で埋まっている所（船員2人なら、戻しても同じなので出さない）
+    return what === 'settler' ? !!cargo || smallOn(x) > 0 : !!cargo || ((x.sacks || 0) > 0 && smallOn(x) >= 2);
   };
   G.vertices.forEach(v => {
     if(ownHarbor(v.id, pid) && ok(v.building, true)) out.push({kind: 'basin', id: v.id});
@@ -9154,7 +9136,8 @@ function xClearSpots(pid, what){
   });
   return out;
 }
-function xClearOut(target, pid){
+// what が 'crew' なら1人分だけ空ける。それ以外は全部
+function xClearOut(target, pid, what){
   const p = G.players[pid];
   const x = target.kind === 'basin' ? G.vertices[target.id].building : shipById(target.id);
   const back = [];
@@ -9162,10 +9145,18 @@ function xClearOut(target, pid){
   if(cargo === 'settler'){
     p.stock.settler++; back.push('入植者');
     if(target.kind === 'basin') x.basin = null; else x.cargo = null;
+  } else if(cargo === 'fish'){
+    G.fishSupply++; back.push('魚群');
+    if(target.kind === 'basin') x.basin = null; else x.cargo = null;
   }
-  if(x.crews){ p.stock.crew += x.crews; back.push(`船員${x.crews}人`); x.crews = 0; }
+  if(what === 'crew'){
+    if(!cargo && x.sacks){ x.sacks--; back.push('香辛料1袋'); }
+  } else {
+    if(x.crews){ p.stock.crew += x.crews; back.push(`船員${x.crews}人`); x.crews = 0; }
+    if(x.sacks){ back.push(`香辛料${x.sacks}袋`); x.sacks = 0; }
+  }
   if(target.kind === 'basin') updateBasinMesh(G.vertices[target.id]); else updateCargoMesh(x);
-  if(back.length) log(`${p.name}が${back.join('と')}を手元に戻した`);
+  if(back.length) log(`${p.name}が${back.join('と')}を戻した`);
 }
 // 入植船の端が指している陸の交差点（H-4）
 function xFoundSpots(s){
@@ -9185,8 +9176,11 @@ function cargoOps(s){
     if((s.crews || 0) > 0 && basinCap(b) > 0) out.push({op: 'unloadCrew', v: vi, n: Math.min(s.crews, basinCap(b))});
     if((b.sacks || 0) > 0 && shipCap(s) > 0) out.push({op: 'loadSack', v: vi, n: Math.min(b.sacks, shipCap(s))});
     if((s.sacks || 0) > 0 && basinCap(b) > 0) out.push({op: 'unloadSack', v: vi, n: Math.min(s.sacks, basinCap(b))});
-    // 入れ替え：大きい駒と小さい駒を港町と船で交換する（C-2）
-    if((s.cargo && smallOn(b) > 0 && !b.basin) || (b.basin && smallOn(s) > 0 && !s.cargo))
+    // 入れ替え：港町と船の両方に載っていて、積み下ろしだけでは移せないとき（C-2）。中身が同じなら出さない
+    const full = x => !!(x.cargo || x.basin) || smallOn(x) >= 2;
+    const big = !!(s.cargo || b.basin), same = (s.cargo || null) === (b.basin || null) &&
+      (s.crews || 0) === (b.crews || 0) && (s.sacks || 0) === (b.sacks || 0);
+    if(!same && (s.cargo || smallOn(s)) && (b.basin || smallOn(b)) && (big || (full(s) && full(b))))
       out.push({op: 'swap', v: vi});
   });
   return out;
@@ -9493,45 +9487,22 @@ function exploreEndTurn(p){
 }
 
 /* --- 決まった初期配置（B-3）----------------------------------
-   公式は配置図で位置が決まっている。図から交差点を読み取るのは誤差が
-   出るので、同じ考え方（東岸に港町と入植船、内陸に開拓地と街道）で
-   東岸を人数で上下に分け、各区間でいちばん産出の良い所を選ぶ         */
+   2025年版 任務の冊子 p.4 の配置図のとおり（2020年版 p.2 の図も同じ）。
+   席の色（赤・青・白・橙）の順。[行 r, 横 u, 角または辺の番号]。角は右上0から時計回り、辺 k は角 k と k+1 の間 */
+const X_STARTS = [
+  {harbor: [-3, 1, 2], ship: [-3, 1, 1], settlement: [2, -2, 1],  road: [2, 0, 2]},
+  {harbor: [3, 1, 5],  ship: [3, 1, 5],  settlement: [-3, -1, 2], road: [-3, -1, 1]},
+  {harbor: [0, 0, 2],  ship: [0, 0, 1],  settlement: [0, -4, 1],  road: [0, -2, 2]},
+  {harbor: [0, 0, 5],  ship: [0, 0, 5],  settlement: [-1, -3, 3], road: [-1, -3, 2]}
+];
 function landHoStarts(n){
-  const V = G.vertices, H = G.hexes;
-  const onMain = v => v.hexes.some(i => H[i].area === 'main');
-  const seaSide = v => v.hexes.some(i => !H[i].land && !H[i].hidden);
-  const pips = v => v.hexes.reduce((s, i) => s + (H[i].area === 'main' ? pipValue(H[i].number) : 0), 0);
-  const taken = new Set();
-  const block = id => { taken.add(id); V[id].adj.forEach(a => taken.add(a)); };
-  const coast = V.filter(v => onMain(v) && seaSide(v)).sort((a, b) => (a.z - b.z) || (a.x - b.x));
-  const out = [];
-  for(let i = 0; i < n; i++){
-    const band = coast.filter((v, k) => Math.min(n - 1, Math.floor(k * n / coast.length)) === i && !taken.has(v.id));
-    const pool = band.length ? band : coast.filter(v => !taken.has(v.id));
-    const h = pool.slice().sort((a, b) => pips(b) - pips(a))[0];
-    block(h.id);
-    out.push({harbor: h.id});
-  }
-  out.forEach(o => {
-    const h = V[o.harbor];
-    const score = v => pips(v) - hyp(v.x - h.x, v.z - h.z) * .8;
-    const cand = V.filter(v => onMain(v) && !seaSide(v) && !taken.has(v.id))
-                  .sort((a, b) => score(b) - score(a));
-    o.settlement = cand[0].id;
-    block(o.settlement);
-  });
-  out.forEach(o => {
-    const sv = V[o.settlement];
-    const roads = sv.edges.map(ei => G.edges[ei]).filter(e => e.canRoad)
-      .sort((a, b) => pips(V[b.v.find(x => x !== sv.id)]) - pips(V[a.v.find(x => x !== sv.id)]));
-    o.road = roads[0].id;
-    const hv = V[o.harbor];
-    const ships = hv.edges.map(ei => G.edges[ei])
-      .filter(e => e.canShip && e.hexes.some(i => !H[i].land && !H[i].hidden) && !touchesHidden(e))
-      .sort((a, b) => edgeMid(b.id).x - edgeMid(a.id).x);
-    o.ship = ships[0].id;
-  });
-  return out;
+  const at = (r, u) => G.hexes.find(h => h.r === r && h.q === (u - r) / 2).vertices;
+  const V = ([r, u, k]) => at(r, u)[k];
+  const E = ([r, u, k]) => {
+    const vs = at(r, u), a = vs[k], b = vs[(k + 1) % 6];
+    return G.edges.find(e => e.v.includes(a) && e.v.includes(b)).id;
+  };
+  return X_STARTS.slice(0, n).map(s => ({harbor: V(s.harbor), ship: E(s.ship), settlement: V(s.settlement), road: E(s.road)}));
 }
 
 async function exploreFixedSetup(){
@@ -9573,51 +9544,13 @@ async function exploreFixedSetup(){
 
 /* --- 3D ----------------------------------------------------- */
 function makeFogTexture(area){
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  const g = x.createRadialGradient(128, 128, 10, 128, 128, 160);
-  g.addColorStop(0, '#2d5b6b');
-  g.addColorStop(1, '#16333f');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 256, 256);
-  x.strokeStyle = 'rgba(190,230,240,.10)';
-  x.lineWidth = 3;
-  for(let i = 0; i < 6; i++){
-    const y = 40 + i * 36;
-    x.beginPath(); x.moveTo(16, y); x.bezierCurveTo(80, y - 12, 170, y + 12, 240, y); x.stroke();
-  }
-  if(area === 'fog'){
-    // 霧の島：印のない霧
-    x.fillStyle = 'rgba(214,236,242,.5)';
-    x.font = 'bold 120px sans-serif';
-    x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText('?', 128, 138);
-  } else if(area === 'north'){
-    // 北は緑の月、南は橙の日（公式のタイル裏と同じ区別）
-    x.fillStyle = '#7cc463';
-    x.beginPath(); x.arc(122, 130, 46, 0, 7); x.fill();
-    x.fillStyle = '#2b5868';
-    x.beginPath(); x.arc(146, 112, 42, 0, 7); x.fill();
-  } else {
-    x.fillStyle = '#eb9a3c';
-    x.beginPath(); x.arc(128, 128, 27, 0, 7); x.fill();
-    x.strokeStyle = '#eb9a3c'; x.lineWidth = 9; x.lineCap = 'round';
-    for(let i = 0; i < 8; i++){
-      const a = i * Math.PI / 4;
-      x.beginPath();
-      x.moveTo(128 + Math.cos(a) * 40, 128 + Math.sin(a) * 40);
-      x.lineTo(128 + Math.cos(a) * 60, 128 + Math.sin(a) * 60);
-      x.stroke();
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
+  const t = new THREE.CanvasTexture(R3.chartCanvas(area));
   t.anisotropy = 4;
   return t;
 }
 function addHiddenHex(h){
-  if(!M.fogSide) M.fogSide = new THREE.MeshStandardMaterial({color: 0x163543, roughness: 1, flatShading: true});
-  const top = own(new THREE.MeshStandardMaterial({map: own(makeFogTexture(h.area)), roughness: .95}));
+  if(!M.fogSide) M.fogSide = new THREE.MeshStandardMaterial({color: 0x6e5434, roughness: 1, flatShading: true});
+  const top = own(new THREE.MeshStandardMaterial({map: own(makeFogTexture(h.area)), color: 0xc4b8a4, roughness: .95}));
   const tile = new THREE.Mesh(GEO.hexTop, [M.fogSide, top, M.fogSide]);
   // 船（喫水 y≈-0.07）より低くして、隣の海路の船を隠さない
   tile.position.set(h.x, -.15, h.z);
@@ -9675,19 +9608,11 @@ function makeSettlerFigure(p){
 // 港町：開拓地より大きい母屋と、海へ伸びる桟橋。桟橋の先が船着き場
 function addHarborMesh(v, p){
   if(v.mesh) boardGroup.remove(v.mesh);
-  const mt = playerMats(p);
-  const g = new THREE.Group();
-  const base = new THREE.Mesh(GEO.cBase, mt.wall); base.position.y = .145;
-  const roof = new THREE.Mesh(GEO.cRoof, mt.roof); roof.position.y = .29;
-  const eave = new THREE.Mesh(GEO.cEave, mt.roof); eave.position.y = .285;
-  const door = new THREE.Mesh(GEO.cDoor, M.trunk); door.position.set(-.06, .095, .17);
-  const win = new THREE.Mesh(GEO.cWin, M.sail); win.position.set(.1, .2, .17);
-  g.add(base, roof, eave, door, win);
-  addFlag(g, p, .98);
-  if(!GEO.pier) GEO.pier = new THREE.BoxGeometry(.56, .045, .15);
+  const g = makeBuildingGroup('h', p);      // 塔のない母屋に、海へ出る桟橋を足す
+  if(!GEO.pier) { const q = []; R3.pier(q, 0, 0, 0, .56, .15, 0); GEO.pier = mergeParts(q); }
   const dir = seaDirOf(v);
   const pier = new THREE.Group();
-  const deck = new THREE.Mesh(GEO.pier, M.dock); deck.position.set(.46, -.02, 0);
+  const deck = new THREE.Mesh(GEO.pier, M.pier); deck.position.set(.46, -.02, 0);
   const post = new THREE.Mesh(GEO.peg, M.dockDark); post.scale.set(.6, 1, .6); post.position.set(.72, -.12, 0);
   pier.add(deck, post);
   pier.rotation.y = -Math.atan2(dir.z, dir.x);
@@ -9871,7 +9796,7 @@ function renderActionsX(btn, me){
         {disabled: !shipOk, active: G.mode === 'xship' || G.mode === 'xscrap'});
     btn(`入植者 ${me.stock.settler}/${STOCK_X.settler}`, costX('settler'), toggle('xsettler', xClearSpots(pid, 'settler').length ? '港町か、その隣の船を選ぶ（赤は中の駒を手元に戻して置く）' : '港町か、その隣の空いた船を選ぶ'),
         {disabled: !(me.stock.settler > 0 && xAfford(me, 'settler') && (xSettlerSpots(pid).length || xClearSpots(pid, 'settler').length)), active: G.mode === 'xsettler'});
-    if(isPL()) btn(`船員 ${me.stock.crew}/${STOCK_CREW}`, costX('crew'), toggle('xcrew', xClearSpots(pid, 'crew').length ? '港町か、その隣の船を選ぶ（赤は入植者を手元に戻して置く）' : '港町か、その隣の空いた船を選ぶ'),
+    if(isPL()) btn(`船員 ${me.stock.crew}/${STOCK_CREW}`, costX('crew'), toggle('xcrew', xClearSpots(pid, 'crew').length ? '港町か、その隣の船を選ぶ（赤は中の駒を手元に戻して置く）' : '港町か、その隣の空いた船を選ぶ'),
         {disabled: !(me.stock.crew > 0 && xAfford(me, 'crew') && (xCrewSpots(pid).length || xClearSpots(pid, 'crew').length)), active: G.mode === 'xcrew'});
     if(fastGoldLeft(pid) > 0) btn(`金貨に換える ${fastGoldLeft(pid)}回`, '資源1枚→金貨1枚', async () => {
       if(G.busy) return;
@@ -9879,7 +9804,7 @@ function renderActionsX(btn, me){
       if(picks && picks.length && fastGoldLeft(pid) > 0){ fastGoldTrade(me, picks[0]); render(); }
     }, {disabled: !RES.some(r => me.res[r] > 0)});
     btn('交易所', '', () => openTrade());
-    btn('開拓者と交渉', '', () => openNego());
+    btn('交渉', '', () => openNego());
     const n = shipsOf(pid).length;
     if(n){
       btn('航海へ', `船${n}隻`, () => {
@@ -9896,8 +9821,17 @@ function renderActionsX(btn, me){
     const s = shipById(G.sailShip);
     if(s){
       shipOpsByCount(s).forEach(o => {
-        btn(opLabel(o), opNote(o), () => {
+        btn(opLabel(o), opNote(o), async () => {
           if(G.busy) return;
+          if(o.op === 'dump'){
+            G.busy = true; render();
+            let a;
+            try{ a = await askChoice('積荷を捨てる', '船の積荷を全部戻す。もう一度載せるには、作り直すか取り直す。', [['no', 'やめる'], ['yes', '捨てる']]); }
+            finally{ G.busy = false; }
+            if(a === 'yes') xClearOut({kind: 'hold', id: s.id}, pid);
+            render();
+            return;
+          }
           runShipOp(s, o);
           if(G.phase !== 'over') render();
           if(G.ships.includes(s)) showHint(sailHint(s));
@@ -9983,8 +9917,8 @@ async function handlePickX(d, pid){
       if(r !== 'choose'){ G.phase = back; G.pirateReturn = null; }
       break;
     }
-    case 'xcrewbasin': if(d.clear) xClearOut({kind: 'basin', id: d.id}, pid); xBuildCrew({kind: 'basin', id: d.id}, pid); G.mode = null; break;
-    case 'xcrewhold':  if(d.clear) xClearOut({kind: 'hold', id: d.id}, pid); xBuildCrew({kind: 'hold', id: d.id}, pid); G.mode = null; break;
+    case 'xcrewbasin': if(d.clear) xClearOut({kind: 'basin', id: d.id}, pid, 'crew'); xBuildCrew({kind: 'basin', id: d.id}, pid); G.mode = null; break;
+    case 'xcrewhold':  if(d.clear) xClearOut({kind: 'hold', id: d.id}, pid, 'crew'); xBuildCrew({kind: 'hold', id: d.id}, pid); G.mode = null; break;
     case 'xroad':   xBuildRoad(d.id, pid); G.mode = null; break;
     case 'xsettle': xBuildSettlement(d.id, pid); G.mode = null; break;
     case 'xharbor': xBuildHarbor(d.id, pid); G.mode = null; break;
@@ -10047,7 +9981,7 @@ function drawTradePicksX(){
     items.forEach(r => {
       const b = document.createElement('button');
       const short = side === 'give' ? (r === 'gold' ? '×2' : '×3') : '×1';
-      b.innerHTML = `<span class="ic">${RES_ICON[r]}</span>` +
+      b.innerHTML = `<span class="ic">${picRes(r)}</span>` +
                     `<span class="nm">${RES_JA[r]}</span>` +
                     `<span class="ct">${short}</span>`;
       if(side === 'give') b.disabled = !xCanGive(me, r);
@@ -10534,11 +10468,11 @@ function nextToMain(h){
   return G.hexes.some(o => o.area === 'main' && o.land &&
     Math.abs(o.q - h.q) + Math.abs(o.r - h.r) + Math.abs(o.q + o.r - h.q - h.r) === 2);
 }
-// 海賊船を置ける海（P-1）：見えている海で、本島に接していないもの。いま海賊船がいる海は除く
+// 海賊船を置ける海（P-1）：見えている海で、本島に接していないもの。自分の海賊船がいる海は除く（相手の海賊船は持ち主に戻すので、同じ海にも置ける）
 function pirateSpots(){
   const cur = pirateHexId();
   // 評議会の島には置けない
-  return G.hexes.filter(h => !h.land && !h.hidden && h.type !== 'council' && h.id !== cur && !nextToMain(h)).map(h => h.id);
+  return G.hexes.filter(h => !h.land && !h.hidden && h.type !== 'council' && !(h.id === cur && G.pirateOwner === G.turn) && !nextToMain(h)).map(h => h.id);
 }
 
 /* --- 船員 --------------------------------------------------- */
@@ -10605,11 +10539,12 @@ function doCargoOp(s, o){
 const opLabel = o => ({load: `${LARGE_JA[o.what]}を積む`, unload: `${LARGE_JA[o.what]}を降ろす`,
   loadCrew: `船員${o.n}人を積む`, unloadCrew: `船員${o.n}人を降ろす`, loadSack: `香辛料${o.n}袋を積む`,
   unloadSack: `香辛料${o.n}袋を降ろす`, swap: '積荷を入れ替える', raid: `${o.side ? o.side + 'の' : ''}砦に船員${o.n}人を送る`,
-  pickup: `${o.side ? o.side + 'の' : ''}砦の船員${o.n}人を拾う`, catch: '魚群を積む', visit: '村に船員を置く', deliver: '評議会の島に届ける'})[o.op];
+  pickup: `${o.side ? o.side + 'の' : ''}砦の船員${o.n}人を拾う`, catch: '魚群を積む', visit: '村に船員を置く', deliver: '評議会の島に届ける',
+  dump: '積荷を捨てる'})[o.op];
 const opNote = o => ({load: '港町から船へ', unload: '船から港町へ', loadCrew: '港町から船へ',
   unloadCrew: '船から港町へ', loadSack: '港町から船へ', unloadSack: '船から港町へ', swap: '港町と船で',
   raid: o.hex !== undefined && G.hexes[o.hex].lair ? `いま${lairCrewTotal(G.hexes[o.hex])}人／${LAIR_CREWS}人で陥落` : '3人で陥落', pickup: '砦から船へ', catch: '漁場から船へ', visit: '袋を1つ積み、恩恵を得る',
-  deliver: '任務が進む'})[o.op];
+  deliver: '任務が進む', dump: '船を空ける'})[o.op];
 
 /* --- 海賊の砦（L-1〜L-5）------------------------------------ */
 // 船の端が砦のタイルの角を指していれば、船員を送り込める。攻め落とした後は残った船員を拾える
@@ -10779,7 +10714,7 @@ async function placePirateX(hexId, pid){
     G.stealFrom = victims;
     G.phase = 'xsteal';
     render();
-    showHint('奪う相手を選ぶ');
+    showHint('だれから奪う？');
     return 'choose';
   }
   const target = victims.slice().sort((a, b) => handSize(G.players[b]) - handSize(G.players[a]))[0];
@@ -10953,7 +10888,7 @@ function makeCrewFigure(p){
   const mt = playerMats(p);
   const g = new THREE.Group();
   const body = new THREE.Mesh(GEO.crewBody, mt.body); body.position.y = .085;
-  const head = new THREE.Mesh(GEO.rHead, mt.roof); head.scale.setScalar(.5); head.position.y = .21;
+  const head = new THREE.Mesh(GEO.rHead, mt.top); head.scale.setScalar(.5); head.position.y = .21;
   g.add(body, head);
   g.traverse(o => { o.castShadow = true; });
   return g;
@@ -11095,13 +11030,11 @@ function epLayout(sc){
                   contents: {north: {sea: 1, gold: 3, fish: 3, spice: 3}, south: {sea: 1, gold: 3, fish: 3, spice: 3}}}
   }[sc];
 }
-/* 漁場の出目（1〜6）。北3枚と南3枚に分かれるが、どの目がどちらかは部品にしか無いので無作為（判断）。
-   魚を届けよは北の3枚から2枚だけ使う                                      */
+/* 漁場の出目。北は1・2・3、南は4・5・6（2025年版ルールブック p.3 の部品一覧）。
+   魚を届けよは北の3枚から2枚だけ使う */
 function shoalNumbers(lay){
-  const all = shuffle([1, 2, 3, 4, 5, 6]);
-  const north = all.slice(0, 3), south = all.slice(3);
-  return {north: shuffle(north).slice(0, lay.contents.north.fish || 0),
-          south: shuffle(south).slice(0, lay.contents.south.fish || 0)};
+  return {north: shuffle([1, 2, 3]).slice(0, lay.contents.north.fish || 0),
+          south: shuffle([4, 5, 6]).slice(0, lay.contents.south.fish || 0)};
 }
 function councilAnchors(){
   const h = G.hexes.find(x => x.type === 'council');
@@ -11129,6 +11062,8 @@ function shipOpsByCount(s){
     if(!COUNT_OPS.includes(o.op) || !(o.n > 1)) { out.push(o); return; }
     for(let k = o.n; k >= 1; k--) out.push({...o, n: k});
   });
+  // 積荷を手元・箱へ戻して船を空ける（C-3）。人の席だけに出す
+  if(s.cargo || smallOn(s)) out.push({op: 'dump'});
   // 砦が2つ隣り合うと同じ文言のボタンが並ぶので、船から見た方角を添える
   const lairs = new Set(out.filter(o => o.op === 'raid' || o.op === 'pickup').map(o => o.hex));
   if(lairs.size > 1){
@@ -11300,10 +11235,8 @@ function updateFeatureMesh(h){
     rock.position.y = -.05;
     const top = new THREE.Mesh(own(new THREE.CylinderGeometry(.4, .42, .06, 7)), M.pasture);
     top.position.y = .22;
-    const hall = new THREE.Mesh(GEO.cBase, M.sail); hall.position.y = .38;
-    const roof = new THREE.Mesh(GEO.cRoof, M.robberRim); roof.position.y = .53;
-    const tower = new THREE.Mesh(GEO.cTower, M.sail); tower.position.set(.2, .5, -.12);
-    g.add(rock, top, hall, roof, tower);
+    const hall = makeBuildingGroup('c', FOLK.council); hall.position.y = .25; hall.scale.setScalar(.95);
+    g.add(rock, top, hall);
     (G.councilAnchors || []).forEach(vi => {
       const v = G.vertices[vi];
       const post = new THREE.Mesh(GEO.peg, M.dockDark);
@@ -11315,10 +11248,9 @@ function updateFeatureMesh(h){
     });
   } else if(h.type === 'fish'){
     const disc = tokenMesh(makeIconTexture(x => {
-      x.fillStyle = '#d9ecf0'; x.beginPath(); x.arc(128, 128, 126, 0, 7); x.fill();
-      x.strokeStyle = '#2f6f86'; x.lineWidth = 8; x.beginPath(); x.arc(128, 128, 116, 0, 7); x.stroke();
+      R3.tokenFace(x);
       // 魚の形と、出目の目
-      x.fillStyle = '#2f6f86';
+      x.fillStyle = '#17485c';
       x.beginPath(); x.ellipse(118, 84, 46, 22, 0, 0, 7); x.fill();
       x.beginPath(); x.moveTo(160, 84); x.lineTo(196, 62); x.lineTo(196, 106); x.closePath(); x.fill();
       drawPips(x, h.shoal, 128, 170, 26, '#3a3226');
@@ -11336,15 +11268,14 @@ function updateFeatureMesh(h){
       }
     }
   } else if(h.type === 'spice'){
-    [[-.28, -.18], [.3, -.1], [-.02, .3]].forEach(([dx, dz]) => {
-      const hut = new THREE.Mesh(GEO.sBase, M.desert); hut.position.set(dx, TOP_Y + .125, dz); hut.scale.setScalar(.7);
-      const roof = new THREE.Mesh(GEO.sRoof, M.trunk); roof.position.set(dx, TOP_Y + .21, dz); roof.scale.setScalar(.7);
-      g.add(hut, roof);
+    // 村の家は札の奥へ回し、札の絵が隠れないようにする
+    [[-.5, -.26, .5], [.5, -.28, -.5], [0, -.56, 0]].forEach(([dx, dz, ry]) => {
+      const hut = makeBuildingGroup('s', FOLK.village); hut.position.set(dx, TOP_Y, dz); hut.rotation.y = ry; hut.scale.setScalar(.72);
+      g.add(hut);
     });
     const sp = h.spice;
     const disc = tokenMesh(makeIconTexture(x => {
-      x.fillStyle = '#f2e6c4'; x.beginPath(); x.arc(128, 128, 126, 0, 7); x.fill();
-      x.strokeStyle = '#8c4a24'; x.lineWidth = 8; x.beginPath(); x.arc(128, 128, 116, 0, 7); x.stroke();
+      R3.tokenFace(x);
       x.fillStyle = '#3a2c18';
       if(sp.ability === 'swift'){
         x.beginPath(); x.moveTo(60, 150); x.lineTo(196, 150); x.lineTo(170, 184); x.lineTo(86, 184); x.closePath(); x.fill();
@@ -11470,7 +11401,7 @@ function cpuWantsFishRoll(pid){
    G.seaSc がシナリオ名。「島を求めて」（shores）は従来の処理のまま
    ============================================================ */
 const SEA8 = ['four', 'fog', 'desert', 'tribe', 'cloth', 'pirates', 'wonders', 'newworld'];
-const SEA8_MAPS = {"shores3":{"land":[[0,0,"hills",12],[1,0,"gold",5],[2,1,"pasture",4],[3,1,"mountains",9],[-1,2,"fields",4],[0,2,"pasture",6],[2,2,"fields",3],[-2,3,"pasture",2],[-1,3,"mountains",5],[0,3,"forest",10],[2,3,"gold",4],[-3,4,"hills",8],[-2,4,"pasture",10],[-1,4,"pasture",9],[0,4,"forest",8],[-3,5,"fields",11],[-2,5,"mountains",3],[-1,5,"hills",11],[1,5,"mountains",8],[-3,6,"fields",6],[-2,6,"forest",5],[0,6,"hills",10]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,7],[-2,1],[-2,2],[-2,7],[-1,0],[-1,1],[-1,6],[-1,7],[0,-1],[0,1],[0,5],[0,7],[1,-1],[1,1],[1,2],[1,3],[1,4],[1,6],[2,-1],[2,0],[2,4],[2,5],[3,-1],[3,0],[3,2],[3,3],[3,4],[4,-1],[4,0],[4,1],[4,2],[4,3]],"ports":[[-1,2,3,"grain"],[0,2,0,"any"],[-3,4,4,"ore"],[0,4,5,"wool"],[-3,4,2,"any"],[-3,6,3,"brick"],[-2,6,0,"any"],[-2,6,2,"lumber"]],"edges":{},"verts":{},"pirate":[3,3],"robber":[0,0],"strip":[],"path":[],"hidden":null},"shores4":{"land":[[0,0,"mountains",8],[1,0,"pasture",11],[3,0,"gold",4],[3,1,"hills",5],[4,1,"mountains",2],[-1,2,"pasture",5],[0,2,"forest",6],[1,2,"mountains",4],[3,2,"forest",9],[-2,3,"fields",12],[-1,3,"hills",11],[0,3,"fields",3],[1,3,"pasture",9],[3,3,"gold",10],[-3,4,"hills",6],[-2,4,"forest",10],[-1,4,"desert",null],[0,4,"fields",11],[1,4,"forest",5],[-3,5,"mountains",3],[-2,5,"pasture",4],[-1,5,"hills",9],[0,5,"pasture",8],[2,5,"hills",3],[-3,6,"fields",8],[-2,6,"forest",2],[-1,6,"mountains",10],[1,6,"fields",6]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,7],[-2,1],[-2,2],[-2,7],[-1,0],[-1,1],[-1,7],[0,-1],[0,1],[0,6],[0,7],[1,-1],[1,1],[1,5],[1,7],[2,-1],[2,0],[2,1],[2,2],[2,3],[2,4],[2,6],[3,-1],[3,4],[3,5],[4,-1],[4,0],[4,2],[4,3],[4,4],[5,-1],[5,0],[5,1],[5,2],[5,3]],"ports":[[1,2,4,"ore"],[-1,2,3,"any"],[1,3,5,"any"],[-3,4,4,"wool"],[1,4,1,"grain"],[-3,4,2,"brick"],[-3,6,3,"any"],[-1,6,0,"any"],[-2,6,2,"lumber"]],"edges":{},"verts":{},"pirate":[4,3],"robber":[-1,4],"strip":[],"path":[],"hidden":null},"four3":{"land":[[0,0,"fields",4],[1,0,"pasture",3],[-3,1,"mountains",4],[-2,1,"forest",9],[0,1,"fields",9],[1,1,"hills",5],[-4,2,"pasture",6],[-3,2,"mountains",10],[-1,2,"forest",8],[0,2,"hills",11],[-5,4,"fields",11],[-4,4,"mountains",8],[-3,4,"forest",3],[-1,4,"hills",10],[0,4,"hills",6],[-5,5,"forest",5],[-4,5,"pasture",9],[-2,5,"mountains",2],[-1,5,"fields",5],[-5,6,"pasture",12]],"fog":[],"sea":[[-6,3],[-6,4],[-6,5],[-6,6],[-6,7],[-5,2],[-5,3],[-5,7],[-4,1],[-4,3],[-4,6],[-4,7],[-3,0],[-3,3],[-3,5],[-3,6],[-3,7],[-2,-1],[-2,0],[-2,2],[-2,3],[-2,4],[-2,6],[-2,7],[-1,-1],[-1,0],[-1,1],[-1,3],[-1,6],[0,-1],[0,3],[0,5],[1,-1],[1,2],[1,3],[1,4],[2,-1],[2,0],[2,1],[2,2],[2,3]],"ports":[[1,1,5,"any"],[-4,2,4,"any"],[-2,1,1,"ore"],[-5,4,5,"lumber"],[0,2,2,"brick"],[-5,4,2,"any"],[-4,5,1,"wool"],[-2,5,4,"any"],[0,4,1,"grain"]],"edges":{},"verts":{},"pirate":[-4,7],"robber":[-5,6],"strip":[],"path":[],"hidden":null},"four4":{"land":[[0,0,"pasture",8],[2,0,"forest",9],[3,0,"forest",11],[-1,1,"hills",10],[1,1,"mountains",3],[2,1,"fields",12],[3,1,"pasture",5],[-2,2,"fields",5],[-1,2,"forest",3],[1,2,"hills",5],[2,2,"mountains",10],[0,3,"forest",6],[-3,4,"hills",4],[-2,4,"pasture",9],[1,4,"forest",9],[2,4,"pasture",11],[-3,5,"fields",6],[-2,5,"mountains",4],[-1,5,"hills",2],[1,5,"mountains",8],[-3,6,"pasture",10],[-2,6,"fields",11],[0,6,"fields",4]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,7],[-2,1],[-2,3],[-2,7],[-1,0],[-1,3],[-1,4],[-1,6],[-1,7],[0,-1],[0,1],[0,2],[0,4],[0,5],[0,7],[1,-1],[1,0],[1,3],[1,6],[2,-1],[2,3],[2,5],[3,-1],[3,2],[3,3],[3,4],[4,-1],[4,0],[4,1],[4,2],[4,3]],"ports":[[-1,1,3,"grain"],[3,1,1,"lumber"],[-2,2,1,"any"],[0,3,4,"any"],[2,4,4,"ore"],[-2,5,5,"any"],[-3,4,2,"brick"],[2,4,1,"any"],[-3,6,3,"wool"]],"edges":{},"verts":{},"pirate":[-2,7],"robber":[2,1],"strip":[],"path":[],"hidden":null},"fog3":{"land":[[0,0,"hills",6],[1,0,"forest",11],[0,1,"forest",5],[1,1,"fields",3],[0,2,"pasture",8],[1,2,"pasture",9],[0,3,"mountains",4],[-5,3,"forest",6],[-4,3,"pasture",5],[-5,4,"hills",11],[-4,4,"forest",9],[-5,5,"mountains",8],[-4,5,"fields",10],[-5,6,"pasture",12]],"fog":[[-3,0],[-2,0],[-4,1],[-3,1],[-2,1],[-2,2],[-2,3],[-2,4],[-2,5],[-1,5],[-3,6],[-2,6]],"sea":[[-6,2],[-6,3],[-6,4],[-6,5],[-6,6],[-6,7],[-5,1],[-5,2],[-5,7],[-4,0],[-4,2],[-4,6],[-4,7],[-3,-1],[-3,2],[-3,3],[-3,4],[-3,5],[-3,7],[-2,-1],[-2,7],[-1,-1],[-1,0],[-1,1],[-1,2],[-1,3],[-1,4],[-1,6],[0,-1],[0,4],[0,5],[1,-1],[1,3],[1,4],[2,-1],[2,0],[2,1],[2,2],[2,3]],"ports":[[0,0,5,"any"],[1,0,0,"wool"],[1,2,5,"grain"],[0,3,0,"any"],[-5,3,2,"ore"],[-5,4,2,"lumber"],[-4,5,1,"brick"],[-5,6,3,"any"]],"edges":{},"verts":{},"pirate":[-1,6],"robber":[-5,6],"strip":[],"path":[],"hidden":{"tiles":{"sea":2,"gold":2,"hills":2,"forest":1,"pasture":1,"fields":2,"mountains":2},"numbers":[3,3,4,5,6,8,9,10,11,12]}},"fog4":{"land":[[0,0,"hills",4],[1,0,"fields",10],[2,0,"mountains",3],[0,1,"pasture",9],[1,1,"forest",6],[2,1,"hills",12],[1,2,"pasture",10],[2,2,"mountains",8],[-4,3,"mountains",3],[1,3,"fields",11],[-5,4,"fields",6],[-4,4,"forest",4],[1,4,"forest",5],[-5,5,"hills",9],[-4,5,"pasture",8],[-5,6,"pasture",2],[-4,6,"forest",5]],"fog":[[-2,0],[-3,1],[-2,1],[-2,2],[-2,3],[-1,3],[-2,4],[-1,4],[-2,5],[-1,5],[-2,6],[-1,6]],"sea":[[-6,3],[-6,4],[-6,5],[-6,6],[-6,7],[-5,2],[-5,3],[-5,7],[-4,1],[-4,2],[-4,7],[-3,0],[-3,2],[-3,3],[-3,4],[-3,5],[-3,6],[-3,7],[-2,-1],[-2,7],[-1,-1],[-1,0],[-1,1],[-1,2],[-1,7],[0,-1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,-1],[1,5],[2,-1],[2,3],[2,4],[3,-1],[3,0],[3,1],[3,2],[3,3]],"ports":[[0,0,5,"wool"],[2,0,4,"grain"],[2,0,0,"any"],[2,2,5,"brick"],[1,4,5,"any"],[-4,3,3,"lumber"],[-5,4,2,"ore"],[-5,6,3,"any"],[-5,6,1,"any"]],"edges":{},"verts":{},"pirate":[-2,7],"robber":[2,1],"strip":[],"path":[],"hidden":{"tiles":{"sea":2,"gold":2,"hills":2,"forest":1,"pasture":1,"fields":2,"mountains":2},"numbers":[3,4,5,6,8,9,10,11,11,12]}},"desert3":{"land":[[0,0,"gold",4],[1,0,"desert",null],[-1,1,"forest",3],[0,1,"desert",null],[1,1,"forest",4],[-2,2,"fields",6],[-1,2,"desert",null],[0,2,"hills",5],[1,2,"pasture",6],[-1,3,"mountains",3],[0,3,"forest",10],[-3,4,"forest",11],[-2,4,"hills",6],[-1,4,"fields",2],[0,4,"hills",9],[-3,5,"mountains",10],[-2,5,"fields",9],[-1,5,"forest",8],[-3,6,"pasture",8],[-2,6,"pasture",4],[3,0,"mountains",8],[3,1,"pasture",12],[2,3,"gold",5],[1,5,"fields",9],[0,6,"mountains",5]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,7],[-2,1],[-2,3],[-2,7],[-1,0],[-1,6],[-1,7],[0,-1],[0,5],[0,7],[1,-1],[1,3],[1,4],[1,6],[2,-1],[2,0],[2,1],[2,2],[2,4],[2,5],[3,-1],[3,2],[3,3],[3,4],[4,-1],[4,0],[4,1],[4,2],[4,3]],"ports":[[1,1,5,"lumber"],[-2,4,4,"grain"],[0,4,5,"any"],[-3,4,2,"wool"],[0,4,1,"any"],[-2,6,0,"any"],[-3,6,3,"ore"],[-3,6,1,"brick"]],"edges":{},"verts":{},"pirate":[1,-1],"robber":[0,1],"strip":[[0,0],[-1,1],[-2,2]],"path":[],"hidden":null},"desert4":{"land":[[0,0,"gold",10],[1,0,"desert",null],[2,0,"forest",5],[-1,1,"mountains",11],[0,1,"desert",null],[1,1,"hills",3],[2,1,"pasture",6],[-2,2,"fields",8],[-1,2,"desert",null],[0,2,"mountains",8],[1,2,"fields",10],[2,2,"forest",4],[-1,3,"forest",10],[0,3,"hills",11],[1,3,"pasture",9],[-3,4,"hills",12],[-2,4,"hills",6],[-1,4,"fields",5],[0,4,"forest",8],[-3,5,"pasture",3],[-2,5,"pasture",11],[-1,5,"mountains",4],[-2,6,"forest",9],[4,0,"mountains",9],[4,1,"fields",4],[4,2,"hills",2],[2,4,"gold",5],[3,4,"pasture",3],[0,6,"mountains",6],[1,6,"fields",12]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,6],[-3,7],[-2,1],[-2,3],[-2,7],[-1,0],[-1,6],[-1,7],[0,-1],[0,5],[0,7],[1,-1],[1,4],[1,5],[1,7],[2,-1],[2,3],[2,5],[2,6],[3,-1],[3,0],[3,1],[3,2],[3,3],[3,5],[4,-1],[4,3],[4,4],[5,-1],[5,0],[5,1],[5,2],[5,3]],"ports":[[2,0,0,"brick"],[2,2,5,"any"],[2,2,1,"any"],[-1,3,3,"wool"],[0,4,1,"any"],[-3,5,3,"grain"],[-3,5,1,"ore"],[-2,6,0,"lumber"],[-2,6,2,"any"]],"edges":{},"verts":{},"pirate":[1,-1],"robber":[0,1],"strip":[[0,0],[-1,1],[-2,2]],"path":[],"hidden":null},"tribe":{"land":[[0,0,"gold",null],[1,0,"mountains",null],[3,0,"desert",null],[4,0,"mountains",null],[5,0,"fields",null],[-2,2,"fields",6],[-1,2,"forest",9],[0,2,"mountains",11],[1,2,"hills",5],[2,2,"forest",6],[3,2,"mountains",4],[-2,3,"pasture",10],[-1,3,"hills",8],[0,3,"pasture",4],[1,3,"fields",12],[2,3,"forest",5],[3,3,"pasture",2],[-3,4,"forest",11],[-2,4,"fields",9],[-1,4,"mountains",3],[0,4,"pasture",8],[1,4,"hills",10],[2,4,"fields",3],[5,2,"pasture",null],[4,4,"forest",null],[-3,6,"desert",null],[-2,6,"hills",null],[0,6,"desert",null],[1,6,"desert",null],[2,6,"gold",null]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,5],[-3,7],[-2,1],[-2,5],[-2,7],[-1,0],[-1,1],[-1,5],[-1,6],[-1,7],[0,-1],[0,1],[0,5],[0,7],[1,-1],[1,1],[1,5],[1,7],[2,-1],[2,0],[2,1],[2,5],[2,7],[3,-1],[3,1],[3,4],[3,5],[3,6],[4,-1],[4,1],[4,2],[4,3],[4,5],[5,-1],[5,1],[5,3],[5,4],[6,-1],[6,0],[6,1],[6,2],[6,3]],"ports":[[0,0,4,"?"],[3,0,4,"?"],[5,2,5,"?"],[4,4,1,"?"],[-3,6,2,"?"],[0,6,1,"?"]],"edges":{"vp":[[0,0,5],[3,0,5],[5,0,5],[5,2,0],[4,4,0],[-3,6,1],[0,6,2],[2,6,1]],"dev":[[0,0,3],[5,0,0],[-3,6,3],[2,6,0]]},"verts":{},"pirate":[2,0],"robber":[1,6],"strip":[],"path":[],"hidden":null},"cloth":{"land":[[0,0,"forest",4],[1,0,"pasture",6],[2,0,"hills",5],[3,0,"pasture",11],[4,0,"fields",8],[-1,1,"fields",3],[0,1,"forest",12],[3,1,"forest",3],[4,1,"mountains",9],[-2,2,"fields",12],[3,4,"mountains",2],[-3,5,"hills",9],[-2,5,"fields",2],[1,5,"pasture",11],[2,5,"mountains",4],[-3,6,"pasture",10],[-2,6,"forest",6],[-1,6,"mountains",5],[0,6,"fields",10],[1,6,"hills",8],[-1,3,"desert",null],[1,2,"gold",null],[0,4,"gold",null],[2,3,"desert",null]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,4],[-3,7],[-2,1],[-2,3],[-2,4],[-2,7],[-1,0],[-1,2],[-1,4],[-1,5],[-1,7],[0,-1],[0,2],[0,3],[0,5],[0,7],[1,-1],[1,1],[1,3],[1,4],[1,7],[2,-1],[2,1],[2,2],[2,4],[2,6],[3,-1],[3,2],[3,3],[3,5],[4,-1],[4,2],[4,3],[4,4],[5,-1],[5,0],[5,1],[5,2],[5,3]],"ports":[[0,0,5,"?"],[3,0,4,"?"],[-1,1,3,"?"],[4,1,0,"?"],[-3,5,3,"?"],[3,4,0,"?"],[-2,6,2,"?"],[2,5,1,"?"],[0,6,1,"?"]],"edges":{},"verts":{"village":[[-1,3,5,10],[-1,3,2,9],[1,2,5,11],[1,2,2,8],[0,4,5,6],[0,4,2,3],[2,3,5,4],[2,3,2,5]]},"pirate":[4,3],"robber":[-2,2],"strip":[],"path":[],"hidden":null},"pirate":{"land":[[0,0,"fields",4],[1,0,"hills",5],[0,1,"mountains",9],[1,1,"forest",10],[-1,2,"forest",3],[0,2,"pasture",8],[1,2,"forest",5],[-2,3,"fields",6],[-1,3,"hills",9],[0,3,"pasture",12],[-2,4,"pasture",11],[-1,4,"forest",8],[0,4,"pasture",9],[-2,5,"mountains",5],[-1,5,"forest",2],[-3,6,"fields",10],[-2,6,"hills",4],[-4,0,"gold",11],[-3,0,"mountains",6],[-5,1,"hills",null],[-6,2,"fields",4],[-5,3,"mountains",8],[-7,4,"fields",10],[-7,5,"hills",null],[-7,6,"gold",3],[-6,6,"mountains",6],[-2,1,"desert",null],[-3,2,"desert",null],[-4,4,"desert",null],[-4,5,"pasture",null]],"fog":[],"sea":[[-8,3],[-8,4],[-8,5],[-8,6],[-8,7],[-7,2],[-7,3],[-7,7],[-6,1],[-6,3],[-6,4],[-6,5],[-6,7],[-5,0],[-5,2],[-5,4],[-5,5],[-5,6],[-5,7],[-4,-1],[-4,1],[-4,2],[-4,3],[-4,6],[-4,7],[-3,-1],[-3,1],[-3,3],[-3,4],[-3,5],[-3,7],[-2,-1],[-2,0],[-2,2],[-2,7],[-1,-1],[-1,0],[-1,1],[-1,6],[0,-1],[0,5],[1,-1],[1,3],[1,4],[2,-1],[2,0],[2,1],[2,2],[2,3]],"ports":[[0,0,4,"?"],[1,0,4,"?"],[1,0,0,"?"],[1,1,0,"?"],[0,3,0,"?"],[0,4,1,"?"],[-1,5,1,"?"],[-3,6,1,"?"]],"edges":{"startShip":[[0,0,2],[-1,2,3],[-2,3,2],[-3,6,4]]},"verts":{"start":[[0,1,4],[-2,3,5],[-2,4,4],[-2,5,3]],"fortress":[[-4,0,5],[-5,1,2],[-7,5,5],[-7,6,2]],"beach":[[-3,0,0],[-5,3,5],[-5,3,2],[-6,6,1]]},"pirate":[-4,6],"robber":null,"strip":[],"path":[[-2,0],[-1,0],[-1,1],[-2,2],[-3,3],[-3,4],[-3,5],[-4,6],[-5,6],[-5,5],[-5,4],[-4,3],[-4,2],[-3,1]],"hidden":null},"wonders":{"land":[[0,0,"gold",8],[1,0,"hills",2],[3,0,"mountains",10],[2,1,"forest",11],[4,1,"desert",null],[-2,2,"mountains",12],[-1,2,"fields",6],[0,2,"hills",11],[1,2,"fields",10],[2,2,"pasture",3],[3,2,"forest",9],[4,2,"desert",null],[-2,3,"mountains",3],[-1,3,"fields",4],[0,3,"mountains",6],[1,3,"pasture",5],[2,3,"hills",4],[3,3,"desert",null],[-3,4,"hills",8],[-2,4,"pasture",9],[1,4,"hills",10],[4,4,"gold",6],[-2,5,"forest",3],[0,5,"forest",8],[1,5,"fields",9],[3,5,"forest",4],[-3,6,"mountains",5],[-1,6,"pasture",11],[0,6,"pasture",2],[2,6,"fields",5]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,5],[-3,7],[-2,1],[-2,6],[-2,7],[-1,0],[-1,1],[-1,4],[-1,5],[-1,7],[0,-1],[0,1],[0,4],[0,7],[1,-1],[1,1],[1,6],[1,7],[2,-1],[2,0],[2,4],[2,5],[2,7],[3,-1],[3,1],[3,4],[3,6],[4,-1],[4,0],[4,3],[4,5],[5,-1],[5,0],[5,1],[5,2],[5,3],[5,4]],"ports":[[-1,2,4,"?"],[1,2,4,"?"],[2,2,5,"?"],[-2,3,3,"?"],[-1,3,1,"?"],[1,5,5,"?"],[-2,5,3,"?"],[1,5,1,"?"],[-1,6,1,"?"]],"edges":{},"verts":{"wall":[[4,1,3],[4,1,2],[3,3,5],[3,2,2],[2,3,1]],"bridge":[[-2,5,1],[-1,6,4]],"x":[[-2,5,0],[-3,6,0],[0,5,3],[-1,6,3]]},"pirate":null,"robber":[4,2],"strip":[],"path":[],"hidden":null}};
+const SEA8_MAPS = {"shores3":{"land":[[0,0,"hills",12],[1,0,"gold",5],[2,1,"pasture",4],[3,1,"mountains",9],[-1,2,"fields",4],[0,2,"pasture",6],[2,2,"fields",3],[-2,3,"pasture",2],[-1,3,"mountains",5],[0,3,"forest",10],[2,3,"gold",4],[-3,4,"hills",8],[-2,4,"pasture",10],[-1,4,"pasture",9],[0,4,"forest",8],[-3,5,"fields",11],[-2,5,"mountains",3],[-1,5,"hills",11],[1,5,"mountains",8],[-3,6,"fields",6],[-2,6,"forest",5],[0,6,"hills",10]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,7],[-2,1],[-2,2],[-2,7],[-1,0],[-1,1],[-1,6],[-1,7],[0,-1],[0,1],[0,5],[0,7],[1,-1],[1,1],[1,2],[1,3],[1,4],[1,6],[2,-1],[2,0],[2,4],[2,5],[3,-1],[3,0],[3,2],[3,3],[3,4],[4,-1],[4,0],[4,1],[4,2],[4,3]],"ports":[[-1,2,3,"grain"],[0,2,0,"any"],[-3,4,4,"ore"],[0,4,5,"wool"],[-3,4,2,"any"],[-3,6,3,"brick"],[-2,6,0,"any"],[-2,6,2,"lumber"]],"edges":{},"verts":{},"pirate":[3,3],"robber":[0,0],"strip":[],"path":[],"hidden":null},"shores4":{"land":[[0,0,"mountains",8],[1,0,"pasture",11],[3,0,"gold",4],[3,1,"hills",5],[4,1,"mountains",2],[-1,2,"pasture",5],[0,2,"forest",6],[1,2,"mountains",4],[3,2,"forest",9],[-2,3,"fields",12],[-1,3,"hills",11],[0,3,"fields",3],[1,3,"pasture",9],[3,3,"gold",10],[-3,4,"hills",6],[-2,4,"forest",10],[-1,4,"desert",null],[0,4,"fields",11],[1,4,"forest",5],[-3,5,"mountains",3],[-2,5,"pasture",4],[-1,5,"hills",9],[0,5,"pasture",8],[2,5,"hills",3],[-3,6,"fields",8],[-2,6,"forest",2],[-1,6,"mountains",10],[1,6,"fields",6]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,7],[-2,1],[-2,2],[-2,7],[-1,0],[-1,1],[-1,7],[0,-1],[0,1],[0,6],[0,7],[1,-1],[1,1],[1,5],[1,7],[2,-1],[2,0],[2,1],[2,2],[2,3],[2,4],[2,6],[3,-1],[3,4],[3,5],[4,-1],[4,0],[4,2],[4,3],[4,4],[5,-1],[5,0],[5,1],[5,2],[5,3]],"ports":[[1,2,4,"ore"],[-1,2,3,"any"],[1,3,5,"any"],[-3,4,4,"wool"],[1,4,1,"grain"],[-3,4,2,"brick"],[-3,6,3,"any"],[-1,6,0,"any"],[-2,6,2,"lumber"]],"edges":{},"verts":{},"pirate":[4,3],"robber":[-1,4],"strip":[],"path":[],"hidden":null},"four3":{"land":[[0,0,"fields",4],[1,0,"pasture",3],[-3,1,"mountains",4],[-2,1,"forest",9],[0,1,"fields",9],[1,1,"hills",5],[-4,2,"pasture",6],[-3,2,"mountains",10],[-1,2,"forest",8],[0,2,"hills",11],[-5,4,"fields",11],[-4,4,"mountains",8],[-3,4,"forest",3],[-1,4,"hills",10],[0,4,"hills",6],[-5,5,"forest",5],[-4,5,"pasture",9],[-2,5,"mountains",2],[-1,5,"fields",5],[-5,6,"pasture",12]],"fog":[],"sea":[[-6,3],[-6,4],[-6,5],[-6,6],[-6,7],[-5,2],[-5,3],[-5,7],[-4,1],[-4,3],[-4,6],[-4,7],[-3,0],[-3,3],[-3,5],[-3,6],[-3,7],[-2,-1],[-2,0],[-2,2],[-2,3],[-2,4],[-2,6],[-2,7],[-1,-1],[-1,0],[-1,1],[-1,3],[-1,6],[0,-1],[0,3],[0,5],[1,-1],[1,2],[1,3],[1,4],[2,-1],[2,0],[2,1],[2,2],[2,3]],"ports":[[1,1,5,"any"],[-4,2,4,"any"],[-2,1,1,"ore"],[-5,4,5,"lumber"],[0,2,2,"brick"],[-5,4,2,"any"],[-4,5,1,"wool"],[-2,5,4,"any"],[0,4,1,"grain"]],"edges":{},"verts":{},"pirate":[-4,7],"robber":[-5,6],"strip":[],"path":[],"hidden":null},"four4":{"land":[[0,0,"pasture",8],[2,0,"forest",9],[3,0,"forest",11],[-1,1,"hills",10],[1,1,"mountains",3],[2,1,"fields",12],[3,1,"pasture",5],[-2,2,"fields",5],[-1,2,"forest",3],[1,2,"hills",5],[2,2,"mountains",10],[0,3,"forest",6],[-3,4,"hills",4],[-2,4,"pasture",9],[1,4,"forest",9],[2,4,"pasture",11],[-3,5,"fields",6],[-2,5,"mountains",4],[-1,5,"hills",2],[1,5,"mountains",8],[-3,6,"pasture",10],[-2,6,"fields",11],[0,6,"fields",4]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,7],[-2,1],[-2,3],[-2,7],[-1,0],[-1,3],[-1,4],[-1,6],[-1,7],[0,-1],[0,1],[0,2],[0,4],[0,5],[0,7],[1,-1],[1,0],[1,3],[1,6],[2,-1],[2,3],[2,5],[3,-1],[3,2],[3,3],[3,4],[4,-1],[4,0],[4,1],[4,2],[4,3]],"ports":[[-1,1,3,"grain"],[3,1,1,"lumber"],[-2,2,1,"any"],[0,3,4,"any"],[2,4,4,"ore"],[-2,5,5,"any"],[-3,4,2,"brick"],[2,4,1,"any"],[-3,6,3,"wool"]],"edges":{},"verts":{},"pirate":[-2,7],"robber":[2,1],"strip":[],"path":[],"hidden":null},"fog3":{"land":[[0,0,"hills",6],[1,0,"forest",11],[0,1,"forest",5],[1,1,"fields",3],[0,2,"pasture",8],[1,2,"pasture",9],[0,3,"mountains",4],[-5,3,"forest",6],[-4,3,"pasture",5],[-5,4,"hills",11],[-4,4,"forest",9],[-5,5,"mountains",8],[-4,5,"fields",10],[-5,6,"pasture",12]],"fog":[[-3,0],[-2,0],[-4,1],[-3,1],[-2,1],[-2,2],[-2,3],[-2,4],[-2,5],[-1,5],[-3,6],[-2,6]],"sea":[[-6,2],[-6,3],[-6,4],[-6,5],[-6,6],[-6,7],[-5,1],[-5,2],[-5,7],[-4,0],[-4,2],[-4,6],[-4,7],[-3,-1],[-3,2],[-3,3],[-3,4],[-3,5],[-3,7],[-2,-1],[-2,7],[-1,-1],[-1,0],[-1,1],[-1,2],[-1,3],[-1,4],[-1,6],[0,-1],[0,4],[0,5],[1,-1],[1,3],[1,4],[2,-1],[2,0],[2,1],[2,2],[2,3]],"ports":[[0,0,5,"any"],[1,0,0,"wool"],[1,2,5,"grain"],[0,3,0,"any"],[-5,3,2,"ore"],[-5,4,2,"lumber"],[-4,5,1,"brick"],[-5,6,3,"any"]],"edges":{},"verts":{},"pirate":[-1,6],"robber":[-5,6],"strip":[],"path":[],"hidden":{"tiles":{"sea":2,"gold":2,"hills":2,"forest":1,"pasture":1,"fields":2,"mountains":2},"numbers":[3,3,4,5,6,8,9,10,11,12]}},"fog4":{"land":[[0,0,"hills",4],[1,0,"fields",10],[2,0,"mountains",3],[0,1,"pasture",9],[1,1,"forest",6],[2,1,"hills",12],[1,2,"pasture",10],[2,2,"mountains",8],[-4,3,"mountains",3],[1,3,"fields",11],[-5,4,"fields",6],[-4,4,"forest",4],[1,4,"forest",5],[-5,5,"hills",9],[-4,5,"pasture",8],[-5,6,"pasture",2],[-4,6,"forest",5]],"fog":[[-2,0],[-3,1],[-2,1],[-2,2],[-2,3],[-1,3],[-2,4],[-1,4],[-2,5],[-1,5],[-2,6],[-1,6]],"sea":[[-6,3],[-6,4],[-6,5],[-6,6],[-6,7],[-5,2],[-5,3],[-5,7],[-4,1],[-4,2],[-4,7],[-3,0],[-3,2],[-3,3],[-3,4],[-3,5],[-3,6],[-3,7],[-2,-1],[-2,7],[-1,-1],[-1,0],[-1,1],[-1,2],[-1,7],[0,-1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,-1],[1,5],[2,-1],[2,3],[2,4],[3,-1],[3,0],[3,1],[3,2],[3,3]],"ports":[[0,0,5,"wool"],[2,0,4,"grain"],[2,0,0,"any"],[2,2,5,"brick"],[1,4,5,"any"],[-4,3,3,"lumber"],[-5,4,2,"ore"],[-5,6,3,"any"],[-5,6,1,"any"]],"edges":{},"verts":{},"pirate":[-2,7],"robber":[2,1],"strip":[],"path":[],"hidden":{"tiles":{"sea":2,"gold":2,"hills":2,"forest":1,"pasture":1,"fields":2,"mountains":2},"numbers":[3,4,5,6,8,9,10,11,11,12]}},"desert3":{"land":[[0,0,"gold",4],[1,0,"desert",null],[-1,1,"forest",3],[0,1,"desert",null],[1,1,"forest",4],[-2,2,"fields",6],[-1,2,"desert",null],[0,2,"hills",5],[1,2,"pasture",6],[-1,3,"mountains",3],[0,3,"forest",10],[-3,4,"forest",11],[-2,4,"hills",6],[-1,4,"fields",2],[0,4,"hills",9],[-3,5,"mountains",10],[-2,5,"fields",9],[-1,5,"forest",8],[-3,6,"pasture",8],[-2,6,"pasture",4],[3,0,"mountains",8],[3,1,"pasture",12],[2,3,"gold",5],[1,5,"fields",9],[0,6,"mountains",5]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,7],[-2,1],[-2,3],[-2,7],[-1,0],[-1,6],[-1,7],[0,-1],[0,5],[0,7],[1,-1],[1,3],[1,4],[1,6],[2,-1],[2,0],[2,1],[2,2],[2,4],[2,5],[3,-1],[3,2],[3,3],[3,4],[4,-1],[4,0],[4,1],[4,2],[4,3]],"ports":[[1,1,5,"lumber"],[-2,4,4,"grain"],[0,4,5,"any"],[-3,4,2,"wool"],[0,4,1,"any"],[-2,6,0,"any"],[-3,6,3,"ore"],[-3,6,1,"brick"]],"edges":{},"verts":{},"pirate":[1,-1],"robber":[0,1],"strip":[[0,0],[-1,1],[-2,2]],"path":[],"hidden":null},"desert4":{"land":[[0,0,"gold",10],[1,0,"desert",null],[2,0,"forest",5],[-1,1,"mountains",11],[0,1,"desert",null],[1,1,"hills",3],[2,1,"pasture",6],[-2,2,"fields",8],[-1,2,"desert",null],[0,2,"mountains",8],[1,2,"fields",10],[2,2,"forest",4],[-1,3,"forest",10],[0,3,"hills",11],[1,3,"pasture",9],[-3,4,"hills",12],[-2,4,"hills",6],[-1,4,"fields",5],[0,4,"forest",8],[-3,5,"pasture",3],[-2,5,"pasture",11],[-1,5,"mountains",4],[-2,6,"forest",9],[4,0,"mountains",9],[4,1,"fields",4],[4,2,"hills",2],[2,4,"gold",5],[3,4,"pasture",3],[0,6,"mountains",6],[1,6,"fields",12]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,6],[-3,7],[-2,1],[-2,3],[-2,7],[-1,0],[-1,6],[-1,7],[0,-1],[0,5],[0,7],[1,-1],[1,4],[1,5],[1,7],[2,-1],[2,3],[2,5],[2,6],[3,-1],[3,0],[3,1],[3,2],[3,3],[3,5],[4,-1],[4,3],[4,4],[5,-1],[5,0],[5,1],[5,2],[5,3]],"ports":[[2,0,0,"brick"],[2,2,5,"any"],[2,2,1,"any"],[-1,3,3,"wool"],[0,4,1,"any"],[-3,5,3,"grain"],[-3,5,1,"ore"],[-2,6,0,"lumber"],[-2,6,2,"any"]],"edges":{},"verts":{},"pirate":[1,-1],"robber":[0,1],"strip":[[0,0],[-1,1],[-2,2]],"path":[],"hidden":null},"tribe":{"land":[[0,0,"gold",null],[1,0,"mountains",null],[3,0,"desert",null],[4,0,"mountains",null],[5,0,"fields",null],[-2,2,"fields",6],[-1,2,"forest",9],[0,2,"mountains",11],[1,2,"hills",5],[2,2,"forest",6],[3,2,"mountains",4],[-2,3,"pasture",10],[-1,3,"hills",8],[0,3,"pasture",4],[1,3,"fields",12],[2,3,"forest",5],[3,3,"pasture",2],[-3,4,"forest",11],[-2,4,"fields",9],[-1,4,"mountains",3],[0,4,"pasture",8],[1,4,"hills",10],[2,4,"fields",3],[5,2,"pasture",null],[4,4,"forest",null],[-3,6,"desert",null],[-2,6,"hills",null],[0,6,"hills",null],[1,6,"desert",null],[2,6,"gold",null]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,5],[-3,7],[-2,1],[-2,5],[-2,7],[-1,0],[-1,1],[-1,5],[-1,6],[-1,7],[0,-1],[0,1],[0,5],[0,7],[1,-1],[1,1],[1,5],[1,7],[2,-1],[2,0],[2,1],[2,5],[2,7],[3,-1],[3,1],[3,4],[3,5],[3,6],[4,-1],[4,1],[4,2],[4,3],[4,5],[5,-1],[5,1],[5,3],[5,4],[6,-1],[6,0],[6,1],[6,2],[6,3]],"ports":[[0,0,4,"?"],[3,0,4,"?"],[5,2,5,"?"],[4,4,1,"?"],[-3,6,2,"?"],[0,6,1,"?"]],"edges":{"vp":[[0,0,5],[3,0,5],[5,0,5],[5,2,0],[4,4,0],[-3,6,1],[0,6,2],[2,6,1]],"dev":[[0,0,3],[5,0,0],[-3,6,3],[2,6,0]]},"verts":{},"pirate":[2,0],"robber":[1,6],"strip":[],"path":[],"hidden":null},"cloth":{"land":[[0,0,"forest",4],[1,0,"pasture",6],[2,0,"hills",5],[3,0,"pasture",11],[4,0,"fields",8],[-1,1,"fields",3],[0,1,"forest",12],[3,1,"forest",3],[4,1,"mountains",9],[-2,2,"fields",12],[3,4,"mountains",2],[-3,5,"hills",9],[-2,5,"fields",2],[1,5,"pasture",11],[2,5,"mountains",4],[-3,6,"pasture",10],[-2,6,"forest",6],[-1,6,"mountains",5],[0,6,"fields",10],[1,6,"hills",8],[-1,3,"desert",null],[1,2,"gold",null],[0,4,"gold",null],[2,3,"desert",null]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,4],[-3,7],[-2,1],[-2,3],[-2,4],[-2,7],[-1,0],[-1,2],[-1,4],[-1,5],[-1,7],[0,-1],[0,2],[0,3],[0,5],[0,7],[1,-1],[1,1],[1,3],[1,4],[1,7],[2,-1],[2,1],[2,2],[2,4],[2,6],[3,-1],[3,2],[3,3],[3,5],[4,-1],[4,2],[4,3],[4,4],[5,-1],[5,0],[5,1],[5,2],[5,3]],"ports":[[0,0,5,"?"],[3,0,4,"?"],[-1,1,3,"?"],[4,1,0,"?"],[-3,5,3,"?"],[3,4,0,"?"],[-2,6,2,"?"],[2,5,1,"?"],[0,6,1,"?"]],"edges":{},"verts":{"village":[[-1,3,5,10],[-1,3,2,9],[1,2,5,11],[1,2,2,8],[0,4,5,6],[0,4,2,3],[2,3,5,4],[2,3,2,5]]},"pirate":[4,3],"robber":[-2,2],"strip":[],"path":[],"hidden":null},"pirate":{"land":[[0,0,"fields",4],[1,0,"hills",5],[0,1,"mountains",9],[1,1,"forest",10],[-1,2,"forest",3],[0,2,"pasture",8],[1,2,"forest",5],[-2,3,"fields",6],[-1,3,"hills",9],[0,3,"pasture",12],[-2,4,"pasture",11],[-1,4,"forest",8],[0,4,"pasture",9],[-2,5,"mountains",5],[-1,5,"forest",2],[-3,6,"fields",10],[-2,6,"hills",4],[-4,0,"gold",11],[-3,0,"mountains",6],[-5,1,"hills",null],[-6,2,"fields",4],[-5,3,"mountains",8],[-7,4,"fields",10],[-7,5,"hills",null],[-7,6,"gold",3],[-6,6,"mountains",6],[-2,1,"desert",null],[-3,2,"desert",null],[-4,4,"desert",null],[-4,5,"pasture",null]],"fog":[],"sea":[[-8,3],[-8,4],[-8,5],[-8,6],[-8,7],[-7,2],[-7,3],[-7,7],[-6,1],[-6,3],[-6,4],[-6,5],[-6,7],[-5,0],[-5,2],[-5,4],[-5,5],[-5,6],[-5,7],[-4,-1],[-4,1],[-4,2],[-4,3],[-4,6],[-4,7],[-3,-1],[-3,1],[-3,3],[-3,4],[-3,5],[-3,7],[-2,-1],[-2,0],[-2,2],[-2,7],[-1,-1],[-1,0],[-1,1],[-1,6],[0,-1],[0,5],[1,-1],[1,3],[1,4],[2,-1],[2,0],[2,1],[2,2],[2,3]],"ports":[[0,0,4,"?"],[1,0,4,"?"],[1,0,0,"?"],[1,1,0,"?"],[0,3,0,"?"],[0,4,1,"?"],[-1,5,1,"?"],[-3,6,1,"?"]],"edges":{"startShip":[[0,0,2],[-1,2,3],[-2,3,2],[-3,6,4]]},"verts":{"start":[[0,1,4],[-2,3,5],[-2,4,4],[-2,5,3]],"fortress":[[-4,0,5],[-5,1,2],[-7,5,5],[-7,6,2]],"beach":[[-3,0,0],[-5,3,5],[-5,3,2],[-6,6,1]]},"pirate":[-4,6],"robber":null,"strip":[],"path":[[-2,0],[-1,0],[-1,1],[-2,2],[-3,3],[-3,4],[-3,5],[-4,6],[-5,6],[-5,5],[-5,4],[-4,3],[-4,2],[-3,1]],"hidden":null},"wonders":{"land":[[0,0,"gold",8],[1,0,"hills",2],[3,0,"mountains",10],[2,1,"forest",11],[4,1,"desert",null],[-2,2,"mountains",12],[-1,2,"fields",6],[0,2,"hills",11],[1,2,"fields",10],[2,2,"pasture",3],[3,2,"forest",9],[4,2,"desert",null],[-2,3,"mountains",3],[-1,3,"fields",4],[0,3,"mountains",6],[1,3,"pasture",5],[2,3,"hills",4],[3,3,"desert",null],[-3,4,"hills",8],[-2,4,"pasture",9],[1,4,"hills",10],[4,4,"gold",6],[-2,5,"forest",3],[0,5,"forest",8],[1,5,"fields",9],[3,5,"forest",4],[-3,6,"mountains",5],[-1,6,"pasture",11],[0,6,"pasture",2],[2,6,"fields",5]],"fog":[],"sea":[[-4,3],[-4,4],[-4,5],[-4,6],[-4,7],[-3,2],[-3,3],[-3,5],[-3,7],[-2,1],[-2,6],[-2,7],[-1,0],[-1,1],[-1,4],[-1,5],[-1,7],[0,-1],[0,1],[0,4],[0,7],[1,-1],[1,1],[1,6],[1,7],[2,-1],[2,0],[2,4],[2,5],[2,7],[3,-1],[3,1],[3,4],[3,6],[4,-1],[4,0],[4,3],[4,5],[5,-1],[5,0],[5,1],[5,2],[5,3],[5,4]],"ports":[[-1,2,4,"?"],[1,2,4,"?"],[2,2,5,"?"],[-2,3,3,"?"],[-1,3,1,"?"],[1,5,5,"?"],[-2,5,3,"?"],[1,5,1,"?"],[-1,6,1,"?"]],"edges":{},"verts":{"wall":[[4,1,3],[4,1,2],[3,3,5],[3,2,2],[2,3,1]],"bridge":[[-2,5,1],[-1,6,4]],"x":[[-2,5,0],[-3,6,0],[0,5,3],[-1,6,3]]},"pirate":null,"robber":[4,2],"strip":[],"path":[],"hidden":null}};
 // 新しい島・未踏の地域に初めて建てたときの点（シナリオごと）
 const SEA8_ISLE_VP = {shores: 2, four: 2, fog: 0, desert: 2, tribe: 0, cloth: 0, pirates: 0, wonders: 1, newworld: 1};
 const PORT_RES = ['lumber', 'brick', 'wool', 'grain', 'ore'];
@@ -11486,7 +11417,7 @@ const WONDERS = {
   castle:   {name: '大城', req: '都市1つと6点以上', cost: {brick: 1, grain: 1, ore: 3}}
 };
 const pirateOn = () => hasSea() && !(G && (G.noPirate || G.seaSc === 'pirates'));
-const costText = c => Object.entries(c).map(([r, n]) => RES_ICON[r] + n).join(' ');
+const costText = c => Object.entries(c).map(([r, n]) => RES_ICON[r] + (n > 1 ? n : '')).join(' ');
 const setupGrantFrom = () => (G.seaSc === 'cloth' ? 2 : 1) * G.players.length;
 
 /* --- 盤 ----------------------------------------------------- */
@@ -11565,7 +11496,8 @@ function newWorldLayout(){
   return {land, fog: [], sea: [...sea, ...frame], ports, edges: {}, verts: {}, pirate: null, robber: null, strip: [], path: []};
 }
 // 赤い数字が隣り合わないよう、黒い数字と入れ替える
-function fixRedNumbers(land, extra){
+// grp があれば、同じ組の中だけで入れ替える（組の無いタイルは動かさない）
+function fixRedNumbers(land, extra, grp){
   const red = n => n === 6 || n === 8;
   const at = new Map(land.map((c, i) => [axKey(c[0], c[1]), i]));
   const bad = i => HEX_DIRS.some(([dq, dr]) => {
@@ -11573,9 +11505,9 @@ function fixRedNumbers(land, extra){
     return j !== undefined && red(land[i][3]) && red(land[j][3]);
   }) || (extra && extra(land[i]));
   for(let t = 0; t < 400; t++){
-    const i = land.findIndex((c, k) => c[3] && bad(k));
+    const i = land.findIndex((c, k) => c[3] && (!grp || grp[k] !== undefined) && bad(k));
     if(i < 0) return true;
-    const js = land.map((c, k) => k).filter(k => land[k][3] && !red(land[k][3]) && k !== i);
+    const js = land.map((c, k) => k).filter(k => land[k][3] && !red(land[k][3]) && k !== i && (!grp || grp[k] === grp[i]));
     const j = js[Math.floor(rng() * js.length)];
     if(j === undefined) return false;
     [land[i][3], land[j][3]] = [land[j][3], land[i][3]];
@@ -11599,13 +11531,19 @@ function sea8Variable(sc, lay){
   else groups = [idx(c => c[2] !== 'desert')];
   const low = [2, 3, 11, 12];
   const extra = sc === 'four' ? c => (c[2] === 'forest' || c[2] === 'pasture') && low.includes(c[3])
-              : sc === 'desert' ? c => c[2] === 'gold' && (c[3] === 6 || c[3] === 8) : null;
+              : sc === 'desert' ? c => c[2] === 'gold' && (c[3] === 6 || c[3] === 8)
+              // 部族：本島の東の端の3枚に5・6・8・9を置かない（p.13）。驚異：砂漠の隣の本島2枚に6・8を置かない（p.18）
+              : sc === 'tribe' ? c => ['3,2', '3,3', '2,4'].includes(axKey(c[0], c[1])) && [5, 6, 8, 9].includes(c[3])
+              : sc === 'wonders' ? c => (c[3] === 6 || c[3] === 8) && c[2] !== 'desert' && HEX_DIRS.some(([dq, dr]) =>
+                  land.some(d => d[2] === 'desert' && d[0] === c[0] + dq && d[1] === c[1] + dr)) : null;
+  const grp = [];
+  groups.forEach((g, k) => g.forEach(i => { grp[i] = k; }));
   for(let t = 0; t < 60; t++){
     groups.forEach(g => {
       const ty = shuffle(g.map(i => land[i][2])), nu = shuffle(g.map(i => land[i][3]));
       g.forEach((i, k) => { land[i][2] = ty[k]; land[i][3] = nu[k]; });
     });
-    const ok = sc === 'fog' ? true : fixRedNumbers(land, extra);
+    const ok = sc === 'fog' ? true : fixRedNumbers(land, extra, grp);
     if(ok && (!extra || !land.some(c => c[3] && extra(c)))) break;
   }
   // 港の種類も混ぜる（位置はそのまま）
@@ -13946,5 +13884,9 @@ function netInit(){
 }
 netInit();
 </script>
+<script src="src/save.js"></script>
+<script src="src/cover.js"></script>
+<script src="src/phrase.js"></script>
+<script src="src/ui.js"></script>
 </body>
 </html>

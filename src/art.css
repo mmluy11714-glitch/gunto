@@ -1,0 +1,29 @@
+/* 絵：資源6枚・カード5枚は、それぞれ1枚に並べてある（読み込みを1回で済ませる） */
+.pic{font-style:normal;}
+:where(.art) .pic:where([class*="r-"]),:where(.art-dev) .pic:where([class*="d-"]){display:inline-block;width:1.5em;height:1.5em;overflow:hidden;color:transparent;font-size:inherit;line-height:3em;white-space:nowrap;
+  vertical-align:middle;border-radius:.24em;background:#1b2b30 url(../assets/art/res.webp) 0 0/600% 100% no-repeat;
+  box-shadow:inset 0 0 0 1px rgba(255,240,205,.28),0 1px 3px rgba(2,12,18,.5);}
+.art .r-brick{background-position:20% 0;}
+.art .r-wool{background-position:40% 0;}
+.art .r-grain{background-position:60% 0;}
+.art .r-ore{background-position:80% 0;}
+.art .r-gold{background-position:100% 0;}
+:where(.art-dev) .pic:where([class*="d-"]){background-image:url(../assets/art/dev.webp);background-size:500% 100%;}
+.art-dev .d-vp{background-position:25% 0;}
+.art-dev .d-road{background-position:50% 0;}
+.art-dev .d-plenty{background-position:75% 0;}
+.art-dev .d-monopoly{background-position:100% 0;}
+.art .fly .pic{width:1.7em;height:1.7em;}
+.art .res .ico .pic{width:2.2em;height:2.2em;margin:.05em 0;}
+.art .pickrow button .pic{width:2em;height:2em;}
+
+/* 使ったカードは、絵を大きく */
+.art-dev .devcard-fx .pic{display:block;width:min(13rem,50vw);height:min(13rem,50vw);margin:.3rem auto .4rem;border-radius:.4rem;}
+.art-dev .devcard{display:grid;grid-template-columns:5.2rem 1fr;column-gap:.7rem;align-items:start;}
+.art-dev .devcard > .pic{width:5.2rem;height:5.2rem;grid-row:1/span 3;border-radius:.4rem;}
+.devcard > .pic{font-size:1.4rem;}
+
+/* 表紙 */
+#cover{background-image:linear-gradient(180deg,rgba(8,40,60,.28),rgba(8,40,60,0) 38%,rgba(6,24,34,.1) 62%,rgba(6,24,34,.72)),url(../assets/art/cover.webp);}
+.art #actions .cost .pic{width:1.55em;height:1.55em;margin:0 .1em 0 .14em;}
+@media (max-width:480px){.art #actions .cost .pic{width:1.2em;height:1.2em;}}
