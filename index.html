@@ -652,6 +652,7 @@
 <div id="flyLayer"></div>
 <!-- 歯車は #shell の外に置く。中に入れると重ね順がその中で閉じ、開始画面の後ろに隠れてしまう -->
 <button id="gear" title="設定" aria-label="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54a7.3 7.3 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.73 8.48a.5.5 0 0 0 .12.61l2 1.58a7.07 7.07 0 0 0 0 1.88l-2 1.58a.5.5 0 0 0-.12.61l1.92 3.32a.5.5 0 0 0 .59.22l2.39-.96a7.3 7.3 0 0 0 1.62.94l.36 2.54a.5.5 0 0 0 .49.42h3.8a.5.5 0 0 0 .49-.42l.36-2.54a7.3 7.3 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z"/></svg></button>
+<button id="helpBtn" title="遊び方" aria-label="遊び方">？</button>
 <!-- ネット対戦のときだけ出す（左上、歯車と対称の位置） -->
 <button id="netBtn" title="ネット対戦" aria-label="ネット対戦"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1a4.2 4.2 0 0 1 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg><i id="netDot"></i></button>
 <div id="netToast" role="status" aria-live="polite"></div>
@@ -704,6 +705,14 @@
   </div>
 </div>
 
+<div class="modal-bg" id="helpModal" style="z-index:25">
+  <div class="modal">
+    <h2 id="helpTitle">遊び方</h2>
+    <div id="helpBody"></div>
+    <button class="primary" id="closeHelp">閉じる</button>
+  </div>
+</div>
+
 <div class="modal-bg" id="prefsModal" style="z-index:22">
   <div class="modal">
     <h2>設定</h2>
@@ -732,7 +741,7 @@
         <div class="seg" id="optFine"></div>
       </div>
     <div class="opt">
-      <label>上下ドラッグの向き</label>
+      <label>上下になぞると</label>
       <div class="seg" id="optInvert"></div>
     </div>
       <div class="opt">
@@ -968,38 +977,40 @@ const DEFAULTS = {
    base＝基本ルール（島ひとつ）、shores＝航海者「島を求めて」、landho＝探検者と海賊「陸が見えた」 */
 const EXPANSIONS = {base:'基本', seafarers:'航海者', explorers:'探検者と海賊'};
 const SCENARIOS = {
-  base:   {exp:'base', name:'基本ルール', vp:10, vpItems:[8, 10, 12], boardLabel:'島の地形', boardFixed:'標準配置',
+  base:   {exp:'base', name:'基本ルール', vp:10, vpMax:18, vpItems:[8, 10, 12], boardLabel:'島の地形', boardFixed:'標準配置',
            note:'島はひとつ。いい場所は、早い者勝ち。'},
-  shores: {exp:'seafarers', name:'島を求めて', vp:14, vpItems:[12, 14, 16], boardLabel:'島の並び', boardFixed:'公式の配置',
+  shores: {exp:'seafarers', name:'島を求めて', vp:14, vpMax:20, vpItems:[12, 14, 16], boardLabel:'島の並び', boardFixed:'公式の配置',
            note:'航海者版。本島から船で小さな島へ渡り、島ごとに2点を得る。'},
-  four:   {exp:'seafarers', name:'4つの島', vp:13, vpItems:[11, 13, 15], boardLabel:'島の地形', boardFixed:'公式の配置',
+  four:   {exp:'seafarers', name:'4つの島', vp:13, vpMax:18, vpItems:[11, 13, 15], boardLabel:'島の地形', boardFixed:'公式の配置',
            note:'航海者版。1〜2つの島から始め、ほかの島に初めて建てるたびに2点。'},
-  fog:    {exp:'seafarers', name:'霧の島', vp:12, vpItems:[10, 12, 14], boardLabel:'島の地形', boardFixed:'公式の配置',
+  fog:    {exp:'seafarers', name:'霧の島', vp:12, vpMax:18, vpItems:[10, 12, 14], boardLabel:'島の地形', boardFixed:'公式の配置',
            note:'航海者版。霧の海へ船や街道を伸ばすと地形が現れ、資源が1枚もらえる。'},
-  desert: {exp:'seafarers', name:'砂漠を越えて', vp:14, vpItems:[12, 14, 16], boardLabel:'島の地形', boardFixed:'公式の配置',
+  desert: {exp:'seafarers', name:'砂漠を越えて', vp:14, vpMax:20, vpItems:[12, 14, 16], boardLabel:'島の地形', boardFixed:'公式の配置',
            note:'航海者版。砂漠の向こうの土地と東の小島。未踏の地域に初めて建てるたびに2点。'},
-  tribe:  {exp:'seafarers', name:'忘れられた部族', vp:13, vpItems:[11, 13, 15], boardLabel:'島の地形', boardFixed:'公式の配置',
+  tribe:  {exp:'seafarers', name:'忘れられた部族', vp:13, vpMax:18, vpItems:[11, 13, 15], boardLabel:'島の地形', boardFixed:'公式の配置',
            note:'航海者版。数字のある地形にだけ建てられる。船で勝利点・発展カード・港を拾う。'},
-  cloth:  {exp:'seafarers', name:'カタンに布を', vp:14, vpItems:[12, 14, 16], boardLabel:'島の地形', boardFixed:'公式の配置',
+  cloth:  {exp:'seafarers', name:'カタンに布を', vp:14, vpMax:18, vpItems:[12, 14, 16], boardLabel:'島の地形', boardFixed:'公式の配置',
            note:'航海者版。小島の村と航路を結ぶと布が届き、2枚で1点。開拓地3軒から始める。'},
-  pirates:{exp:'seafarers', name:'海賊の島', vp:10, vpItems:[8, 10, 12], boardLabel:'島の地形', boardFixed:'公式の配置',
+  pirates:{exp:'seafarers', name:'海賊の島', vp:10, vpMax:12, vpItems:[8, 10, 12], boardLabel:'島の地形', boardFixed:'公式の配置',
            note:'航海者版。海賊船が島を襲う。騎士で戦艦を作り、自分の砦を落として10点で勝つ。'},
-  wonders:{exp:'seafarers', name:'カタンの驚異', vp:10, vpItems:[8, 10, 12], boardLabel:'島の地形', boardFixed:'公式の配置',
+  wonders:{exp:'seafarers', name:'カタンの驚異', vp:10, vpMax:15, vpItems:[8, 10, 12], boardLabel:'島の地形', boardFixed:'公式の配置',
            note:'航海者版。驚異を4段まで建てるか、10点で驚異がいちばん高ければ勝ち。'},
-  newworld:{exp:'seafarers', name:'新しい世界', vp:12, vpItems:[10, 12, 14], boardLabel:'島の並び', boardFixed:'毎回ランダム',
+  newworld:{exp:'seafarers', name:'新しい世界', vp:12, vpMax:18, vpItems:[10, 12, 14], boardLabel:'島の並び', boardFixed:'毎回ランダム',
            note:'航海者版。島の並びは毎回ランダム。始めた島以外に初めて建てるたびに1点。'},
-  landho: {exp:'explorers', name:'陸が見えた', vp:8, vpItems:[6, 8, 10], boardLabel:'本島の地形', boardFixed:'公式の配置',
+  landho: {exp:'explorers', name:'陸が見えた', vp:8, vpMax:11, vpItems:[6, 8, 10], boardLabel:'本島の地形', boardFixed:'公式の配置',
            note:'探検者と海賊。伏せた海域を船で探り、入植者を運んで開拓地を築く。都市・発展カード・盗賊はない。'},
-  piratelairs: {exp:'explorers', name:'海賊の砦', vp:12, vpItems:[10, 12, 14], boardLabel:'本島の地形', boardFixed:'公式の配置',
+  piratelairs: {exp:'explorers', name:'海賊の砦', vp:12, vpMax:15, vpItems:[10, 12, 14], boardLabel:'本島の地形', boardFixed:'公式の配置',
            note:'探検者と海賊。金の川を占める海賊の砦を、船で運んだ船員で攻め落とす。7が出ると海賊船が動く。'},
-  fish: {exp:'explorers', name:'魚を届けよ', vp:15, vpItems:[13, 15, 17], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
+  fish: {exp:'explorers', name:'魚を届けよ', vp:15, vpMax:18, vpItems:[13, 15, 17], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
            note:'探検者と海賊。海賊の砦に加えて、漁場の魚群を船で評議会の島へ届ける。'},
-  spice: {exp:'explorers', name:'香辛料を届けよ', vp:15, vpItems:[13, 15, 17], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
+  spice: {exp:'explorers', name:'香辛料を届けよ', vp:15, vpMax:18, vpItems:[13, 15, 17], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
            note:'探検者と海賊。魚に加えて、香辛料の村に船員を置いて袋を積み、評議会の島へ届ける。村ごとに恩恵がある。'},
-  explorers: {exp:'explorers', name:'探検者と海賊', vp:17, vpItems:[15, 17, 19], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
+  explorers: {exp:'explorers', name:'探検者と海賊', vp:17, vpMax:20, vpItems:[15, 17, 19], boardLabel:'本島の地形', boardFixed:'毎回ランダム',
            note:'探検者と海賊の全部入り。海賊の砦・魚・香辛料の3つの任務をすべて使う。'}
 };
 const scenarioOf = () => SCENARIOS[CFG.scenario] || SCENARIOS.base;
+// 目標点の上限。大きすぎる値だと、点が取り切れず決着しない
+const vpMax = () => scenarioOf().vpMax;
 // 盤に海があるか。船・海賊の操作を出すかどうかはこれで決める
 const hasSea = () => !!(G && G.hexes && G.hexes.some(h => !h.land));
 // 段位の表示は英語（枠が狭いので短く収まる）。expert は旧設定の読み替え用
@@ -1229,7 +1240,7 @@ function loadCfg(){
   if(!CFG.count) CFG.count = (CFG.cpuCount || 1) + 1;
   CFG.count = Math.max(3, Math.min(4, CFG.count));   // 公式は3〜4人
   // 勝利点は自由に決められる。壊れた値が保存されていたら既定へ戻す
-  CFG.vp = Math.max(3, Math.min(30, parseInt(CFG.vp, 10) || DEFAULTS.vp));
+  CFG.vp = Math.max(3, Math.min(vpMax(), parseInt(CFG.vp, 10) || DEFAULTS.vp));
   CFG.autoNo = CFG.autoNo === 0 ? 0 : 1;
   CFG.aiKey = String(CFG.aiKey || '').trim().slice(0, 200);
   CFG.aiModel = String(CFG.aiModel || '').trim().slice(0, 100);
@@ -1584,7 +1595,15 @@ function buildBaseBoard(){
       ...Array(4).fill('forest'), ...Array(4).fill('pasture'), ...Array(4).fill('fields'),
       ...Array(3).fill('hills'), ...Array(3).fill('mountains'), 'desert'
     ]);
-    nums = shuffle([2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12]);
+    // 公式：赤い数字（6・8）は隣り合わせない。隣り合わなくなるまで振り直す
+    const red = n => n === 6 || n === 8;
+    const near = (a, b) => HEX_DIRS.some(([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r);
+    for(let t = 0; t < 200; t++){
+      nums = shuffle([2,3,3,4,4,5,5,6,6,8,8,9,9,10,10,11,11,12]);
+      let k = 0;
+      const reds = coords.filter((c, i) => types[i] !== 'desert' && red(nums[k++]));
+      if(!reds.some((a, i) => reds.some((b, j) => j > i && near(a, b)))) break;
+    }
   }
 
   let ni = 0;
@@ -5893,6 +5912,7 @@ function buildScene(){
   KB.mark = null;
   bobbers.length = 0;
   buildFitPoints();
+  pickViewYaw();
   freeOwned();
   while(playerMatList.length) playerMatList.pop().dispose();
   Object.values(FOLK).forEach(p => { p._mats = null; });
@@ -5971,7 +5991,7 @@ function addHexVisual(h, bins){
     disc.position.set(h.x, TOP_Y + .014, h.z);      // 地面に半分埋める
     // 円柱の上面はUVが90°ずれて貼られる（u←z, v←x）ため、そのままだと
     // 数字が横倒しになる。ここで起こして、文字の下が画面の下を向くようにする
-    disc.rotation.y = Math.PI / 2;
+    disc.rotation.y = Math.PI / 2 + VIEW.yaw;
     disc.castShadow = true; disc.receiveShadow = true;
     boardGroup.add(disc);
     h.token = disc;
@@ -6104,7 +6124,7 @@ function buildPorts(){
     ]);
     sign.position.set(px, .27, pz);
     // 木札は桟橋に沿わせず、常に画面から読める向きにそろえる
-    sign.rotation.y = 0;
+    sign.rotation.y = VIEW.yaw;
     sign.castShadow = true;
     boardGroup.add(sign);
 
@@ -6759,6 +6779,8 @@ function applyCamera(){
     cam.target.z + cam.dist * Math.sin(cam.phi) * Math.sin(cam.theta)
   );
   camera.lookAt(cam.target);
+  // 広い盤で引くと霧に埋もれるので、引いた分だけ霧も遠ざける（距離26までは今までどおり）
+  if(scene.fog){ const k = Math.max(0, cam.dist - 26); scene.fog.near = 24 + k * 1.4; scene.fog.far = 72 + k * 2.6; }
 }
 function freeArea(){
   const W = window.innerWidth, H = window.innerHeight;
@@ -6771,19 +6793,27 @@ function freeArea(){
 // 島は円ではなく横長の六角形なので、外周の交差点そのものを使う。
 // 円で見積もると、向きを変えても収まりが変わらない
 let FIT_PTS = [];
+// 盤の向き。yaw は数字札と港の看板を回す角度（視点を回した分だけ一緒に回して、正面から読めるようにする）
+const VIEW = {yaw: 0};
+function pickViewYaw(){
+  const xs = FIT_PTS.map(p => p.x), zs = FIT_PTS.map(p => p.z);
+  const wide = Math.max(...xs) - Math.min(...xs) > (Math.max(...zs) - Math.min(...zs)) * 1.15;
+  VIEW.yaw = window.innerWidth / Math.max(1, window.innerHeight) < .8 && wide ? -Math.PI / 2 : 0;
+}
 function buildFitPoints(){
   const pts = [];
   const m = 1.12;                       // 縁の岩と桟橋のぶんの余裕
   const c = boardCenter();              // 盤の中心から外へ広げる（原点とは限らない）
   G.vertices.forEach(v => {
+    if(v.hexes.length && v.hexes.every(i => G.hexes[i].frame)) return;   // 画面に出なくてよい外枠は数えない
     const x = c.x + (v.x - c.x) * m, z = c.z + (v.z - c.z) * m;
     pts.push(new THREE.Vector3(x, -.25, z), new THREE.Vector3(x, 1.0, z));
   });
   FIT_PTS = pts;
 }
 
-// 引きの上限。探検者の盤は横に広く、縦長の画面では34では収まらない
-const camMax = () => (G && G.explore ? 52 : 34);
+// 引きの上限。探検者の盤は横に広く、縦長の画面では34では収まらない。航海者の広い盤も縦長では40まで引く
+const camMax = () => (G && G.explore ? 52 : window.innerWidth < window.innerHeight * .8 ? 40 : 34);
 function fitCamera(){
   const a = freeArea();
   const xc = (a.left + a.right) / 2, yc = (a.top + a.bottom) / 2;
@@ -7081,7 +7111,7 @@ function onUp(e){
 // 縦長の画面ほど真上寄りから見る：斜めから見ると島の映りが横長になり、
 // 狭い横幅に収まりきらず小さくしか出せないため
 function resetCamera(){
-  cam.theta = Math.PI * .5;
+  cam.theta = Math.PI * .5 - VIEW.yaw;
   // 縦長の画面ほど真上寄りから見る。斜めから見ると奥行きが縮んで島が横長に映り、
   // 縦の空きを使えなくなるため（実測：phi 0.66 で画面上 330x239）
   const a = window.innerWidth / Math.max(1, window.innerHeight);
@@ -7198,6 +7228,11 @@ function freeRouteNext(pid, kind){
 async function handlePick(d){
   const pid = G.turn;
   if(G.busy) return;
+  // 置き場所を選んでいる間に交換で資源が減ることがあるので、置く直前にもう一度確かめる
+  if(!G.explore && ['road','ship','settlement','city'].includes(G.mode) && !isSetup() &&
+     !(G.freeRoads > 0 && (G.mode === 'road' || G.mode === 'ship')) && !canAfford(G.players[pid], G.mode)){
+    G.mode = null; render(); showHint('資源が足りなくなった'); return;
+  }
   G.busy = true;
   try{
     if(G.explore){ await handlePickX(d, pid); return; }
@@ -7707,7 +7742,7 @@ function renderActions(){
   const devLabel = costText(DEV_COST);
   btn('カードを引く', devLabel, () => {
     if(G.busy) return;
-    buyDev(me); render(); openDev();
+    buyDev(me); if(checkWin()) return; render(); openDev();
   }, {disabled: !canBuyDev(me)});
   btn(`カード ${me.dev.length}`, '', () => openDev(),
       {disabled: me.dev.length === 0});
@@ -8278,11 +8313,12 @@ function renderNego(){
   if(others.length <= 1 && NEGO.to === 'all') NEGO.to = others[0].id;
   const target = NEGO.to === 'all' ? null : G.players[NEGO.to];
 
+  // 同じ資源どうしの交換は組めない（公式）。片方に入れた資源は、もう片方を増やせない
   const step = (kind, r, max) => `
     <div class="stepper">
       <button data-k="${kind}" data-r="${r}" data-d="-1">−</button>
       <span>${NEGO[kind][r]}</span>
-      <button data-k="${kind}" data-r="${r}" data-d="1" ${NEGO[kind][r] >= max ? 'disabled' : ''}>＋</button>
+      <button data-k="${kind}" data-r="${r}" data-d="1" ${NEGO[kind][r] >= max || NEGO[kind === 'give' ? 'get' : 'give'][r] > 0 ? 'disabled' : ''}>＋</button>
     </div>`;
 
   $('negoTable').innerHTML =
@@ -8656,13 +8692,13 @@ const OPTS = {
                 onChange: () => { CFG.vp = scenarioOf().vp; if(CFG.board === 'shape') CFG.board = 'random'; }},
   optCount: {key:'count', items:[[3,'3人'],[4,'4人']]},
   // 目標点の選択肢はシナリオの公式値の前後。自由入力も置く
-  optVp:    {key:'vp',       items:() => scenarioOf().vpItems.map(n => [n, n + '点']), free:{min:3, max:30, unit:'点'}},
+  optVp:    {key:'vp',       items:() => scenarioOf().vpItems.map(n => [n, n + '点']), free:{min:3, get max(){ return vpMax(); }, unit:'点'}},
   // 島の地形／島の並び。地形と数字はどちらを選んでも毎回並べ替える
   optBoard: {key:'board',    items:() => [['random','ランダム'], ['fixed', scenarioOf().boardFixed],
                                                ...(CFG.scenario === 'shores' ? [['shape','島の形も']] : [])]},
   optSpeed: {key:'speed',    live:true, items:[['slow','ゆっくり'],['normal','ふつう'],['fast','はやい']]},
   optSound: {key:'sound',    live:true, items:[[1,'鳴らす'],[0,'鳴らさない']]},
-  optInvert: {key:'invertY', live:true, items:[[1,'逆にする'],[0,'標準']]},
+  optInvert: {key:'invertY', live:true, items:[[1,'盤をつかんで動かす'],[0,'カメラを動かす']]},
   // 影を切ると描画が軽くなる（スマホ向け）
   optShadow: {key:'shadow', live:true, items:[[0,'なし'],[1,'あり']]},
   // 描画の上限。30にすると軽い（動きは少し粗くなる）
@@ -10006,6 +10042,11 @@ function showPickablesX(mk, pid){
 async function handlePickX(d, pid){
   const p = G.players[pid];
   const s = shipById(G.sailShip);
+  const kind = {xroad:'road', xsettle:'settlement', xharbor:'harbor', xship:'ship', xscrap:'ship',
+                xbasin:'settler', xhold:'settler', xcrewbasin:'crew', xcrewhold:'crew'}[d.kind];
+  if(kind && !xAfford(p, kind)){
+    G.mode = null; G.pendingShip = null; render(); showHint('資源が足りなくなった'); return;
+  }
   switch(d.kind){
     case 'xset': await xSetupPick(d.id, pid); break;
     case 'xpiratehex': {
@@ -11018,13 +11059,13 @@ function updateLairMesh(h){
     if(!M.lairTop) M.lairTop = new THREE.MeshStandardMaterial({map: makeLairTexture(), roughness: .8});
     const disc = new THREE.Mesh(GEO.token, [M.tokenSide, M.lairTop, M.tokenSide]);
     disc.position.y = .035;
-    disc.rotation.y = Math.PI / 2;
+    disc.rotation.y = Math.PI / 2 + VIEW.yaw;
     g.add(disc);
   } else if(h.number){
     const face = own(new THREE.MeshStandardMaterial({map: makeNumberTexture(h.number), roughness: .85}));
     const disc = new THREE.Mesh(GEO.token, [M.tokenSide, face, M.tokenSide]);
     disc.position.y = .035;
-    disc.rotation.y = Math.PI / 2;
+    disc.rotation.y = Math.PI / 2 + VIEW.yaw;
     g.add(disc);
   }
   let k = 0;
@@ -11320,7 +11361,7 @@ function drawPips(x, n, cx, cy, s, color){
 function tokenMesh(tex){
   const mat = own(new THREE.MeshStandardMaterial({map: own(tex), roughness: .85}));
   const disc = new THREE.Mesh(GEO.token, [M.tokenSide, mat, M.tokenSide]);
-  disc.rotation.y = Math.PI / 2;
+  disc.rotation.y = Math.PI / 2 + VIEW.yaw;
   return disc;
 }
 // 評議会の島・漁場・香辛料の村の上物。状態が変わるたびに作り直す
@@ -12820,7 +12861,7 @@ function updateVillageMesh(i){
   const g = new THREE.Group();
   const disc = new THREE.Mesh(GEO.token, [M.tokenSide, own(new THREE.MeshStandardMaterial({map: makeNumberTexture(vil.num), roughness: .85})), M.tokenSide]);
   disc.scale.set(.62, .8, .62);
-  disc.rotation.y = Math.PI / 2;
+  disc.rotation.y = Math.PI / 2 + VIEW.yaw;
   g.add(disc);
   const clothMat = M.clothToken || (M.clothToken = new THREE.MeshStandardMaterial({color: 0xe6c26e, roughness: .9}));
   for(let k = 0; k < vil.cloth; k++){
@@ -12890,11 +12931,21 @@ function addOnePortMesh(p, pi){
   const signMat = own(new THREE.MeshStandardMaterial({map: makePortTexture(p.type), roughness: .9}));
   const sign = new THREE.Mesh(GEO.sign, [M.dockDark, M.dockDark, signMat, M.dockDark, M.dockDark, M.dockDark]);
   sign.position.set(px, .27, pz);
+  sign.rotation.y = VIEW.yaw;
   boardGroup.add(sign);
   buildDust(px, .2, pz, .8);
 }
 
-initThree();
+try{ initThree(); }
+catch(e){
+  const d = document.createElement('div');
+  d.id = 'no3d';
+  d.setAttribute('role', 'alert');
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:#14607f;color:#fff;text-align:center;line-height:1.9';
+  d.innerHTML = '<p style="max-width:28em">この環境では3Dを表示できません。<br>ブラウザの設定でハードウェア アクセラレーションを有効にするか、別のブラウザで開いてください。</p>';
+  document.body.appendChild(d);
+  throw e;
+}
 initMaterials();
 initAmbient();
 
@@ -14040,6 +14091,7 @@ netInit();
 <script src="src/save.js"></script>
 <script src="src/cover.js"></script>
 <script src="src/phrase.js"></script>
+<script src="src/help.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

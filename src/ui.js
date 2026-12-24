@@ -2,7 +2,7 @@
    閉じるときは必ず「閉じる」ボタンを押したことにする。ネット対戦は、押したボタンを拾って全員に送るため */
 (() => {
   const CLOSE = {tradeModal:'closeTrade', negoModal:'closeNego', devModal:'closeDev', logModal:'closeLog',
-                 prefsModal:'closePrefs', netModal:'netClose'};
+                 prefsModal:'closePrefs', netModal:'netClose', helpModal:'closeHelp'};
   const box = Object.keys(CLOSE).map(id => document.getElementById(id));
   box.forEach(m => {
     const b = document.getElementById(CLOSE[m.id]);

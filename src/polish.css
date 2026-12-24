@@ -102,3 +102,15 @@
 }
 /* Claude の中では、通信対戦と Gemini のキーは使えないので出さない */
 .in-claude #netBtn,.in-claude .opt-key{display:none;}
+
+/* 遊び方：歯車の下の「？」と、その画面 */
+#helpBtn{position:fixed;pointer-events:auto;z-index:23;right:clamp(.35rem,1.1vw,.7rem);
+  top:calc(clamp(.35rem,1.1vw,.7rem) + clamp(2rem,5.4vw,2.6rem) + .3rem);
+  width:clamp(2rem,5.4vw,2.6rem);height:clamp(2rem,5.4vw,2.6rem);padding:0;display:grid;place-items:center;
+  font-size:1.15rem;color:var(--sand);background:var(--panel-bg);border:1px solid var(--line);border-radius:.5rem;box-shadow:var(--panel-edge);}
+#helpModal .modal{text-align:left;max-height:88vh;overflow-y:auto;}
+#helpBody h3{margin:.7rem 0 .15rem;font-size:.92rem;color:var(--sand);}
+#helpBody p{margin:0;font-size:.85rem;line-height:1.65;white-space:pre-line;text-align:left;}
+/* 横向きのスマホは、下に置くと右上の席に重なるので歯車の左へ */
+@media (max-height:500px){ #helpBtn{top:clamp(.35rem,1.1vw,.7rem);right:calc(clamp(.35rem,1.1vw,.7rem) + clamp(2rem,5.4vw,2.6rem) + .3rem);} }
+@media (max-width:700px){ #logline{max-width:calc(100% - 6rem);} }
