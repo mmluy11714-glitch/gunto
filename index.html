@@ -955,6 +955,7 @@ const FINE = (() => {
   return IS_PHONE ? 0 : 1;
 })();
 const LITE = !FINE;     // 簡素にする（重い効果を外す）
+let HEMI = null;    // 空からの回り込みの光
 let SUN = null;     // 影を出す太陽の光（設定の「影」で切り替える）
 const DEFAULTS = {
   count: 4,          // 公式の基本ゲームは3〜4人。既定は4人
@@ -1064,6 +1065,7 @@ const pace = () => FX.mult * (NET.on || !G || !G.players[G.turn] || !G.players[G
 let FPS_GAP = 12;     // 描画の最小間隔(ms)。60fps=12（60Hzで間引かれない余裕）、30fps=28（60Hz・120Hzとも30fpsになる）
 function applySpeed(){
   FPS_GAP = (+CFG.fps === 30) ? 28 : 12;
+  if(SUN) setLight();
   if(SUN && SUN.castShadow !== !!(+CFG.shadow)){ SUN.castShadow = !!(+CFG.shadow); if(typeof SHADOW !== 'undefined') SHADOW.dirty = true; }
   FX.mult = SPEED_MULT[CFG.speed] || 1;
   FX.anim = CFG.speed !== 'fast' && !NET.fast;   // 途中から入った端末は、追いつくまで演出を飛ばす
@@ -4522,7 +4524,6 @@ function initThree(){
   // 白飛びを抑えて写真に近い階調にする。露出を上げると色が淡くなりタイルの見分けが付きにくいので、1未満に絞る
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputEncoding = THREE.sRGBEncoding;   // 光は正しい明るさで計算する（src/real3d.js）
-  renderer.toneMappingExposure = EXPO.exposure;
   document.getElementById('canvas-wrap').appendChild(renderer.domElement);
   scene.environment = makeSkyEnvironment();
   /* 後処理（SSAO・ブルーム）は使わない。スマホ実機で海に横線や四角い枠が出て、重さの割に効果が小さかったので外した。
@@ -4534,8 +4535,8 @@ function initThree(){
 
   // 空と海からの回り込みを想定した環境光。影の中も沈ませない
   // 空の映り込み（scene.environment）が回り込みの大半を担うので、半球光は控えめにする
-  scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x6b6a4a, EXPO.hemi));
-  const sun = new THREE.DirectionalLight(0xffe6c0, EXPO.sun);
+  scene.add(HEMI = new THREE.HemisphereLight(0xc4dcff, 0x76705a, EXPO.hemi));
+  const sun = new THREE.DirectionalLight(0xffe5c5, EXPO.sun);
   SUN = sun;
   sun.position.set(-9, 11, 6);   // 左手前の、やや低い日。影が長く出て形が読める
   sun.castShadow = true;
@@ -4549,7 +4550,7 @@ function initThree(){
   sun.shadow.camera.far = 60;
   sun.shadow.bias = -0.0009;
   sun.shadow.normalBias = 0.008;
-  scene.add(sun);
+  scene.add(sun, sun.target);
   // 影側の起こし。影を落とさないので追加コストはほぼない
   const fill = new THREE.DirectionalLight(0xa9cdf5, EXPO.fill);
   fill.position.set(-8, 6, -9);
@@ -4563,7 +4564,7 @@ function initThree(){
   // 盤に物が増減したら影を描き直す
   ['add', 'remove'].forEach(k => {
     const f = boardGroup[k].bind(boardGroup);
-    boardGroup[k] = function(){ SHADOW.dirty = true; return f.apply(null, arguments); };
+    boardGroup[k] = function(){ SHADOW.dirty = true; GND.mark(); return f.apply(null, arguments); };
   });
 
   window.addEventListener('resize', resize);
@@ -4632,7 +4633,13 @@ function makeSkyEnvironment(){
   return tex;
 }
 
-const EXPO = {exposure: .68, sun: 3.4, hemi: .22, fill: .2, filter: "saturate(1.06)"};
+/* 光の配分。影の中が黒くつぶれないよう回り込みを強め、そのぶん太陽を少し弱める。
+   影を出さない端末は暗い所が無く、同じ配分だと白っぽくなるので、回り込みを控えめにする */
+const EXPO = {exposure: .72, sun: 3.05, hemi: .7, fill: .2, filter: "saturate(1.06)", flat: {exposure: .69, sun: 2.92, hemi: .54}};
+function setLight(){
+  const e = +CFG.shadow ? EXPO : EXPO.flat;
+  SUN.intensity = e.sun; HEMI.intensity = e.hemi; renderer.toneMappingExposure = e.exposure;
+}
 let cloudShade = null;
 function makeCloudTexture(){
   const c = document.createElement('canvas');
@@ -4660,11 +4667,19 @@ function makeCloudTexture(){
 function buildSea(){
   /* 海の色は頂点色で持たせる。絵（map）の拡大を使うと、さざ波の法線の
      細かい繰り返しを同時に持てない（1枚の材質は拡大率を1つしか持てない） */
-  const N = LITE ? 70 : 150, wg = new THREE.PlaneGeometry(190, 190, N, N);   // スマホは粗く（4万→1万弱の三角形）
+  const N = LITE ? 38 : 150, wg = new THREE.PlaneGeometry(190, 190, N, N);   // 軽量版は中央の46単位に36区間を配分
   wg.rotateX(-Math.PI / 2);
   const sc = makeSeaTexture().image, sd = sc.getContext('2d').getImageData(0, 0, 512, 512).data;
   const SPAN = 190 / 46, wp = wg.attributes.position, col = [];
+  // 外周だけを延ばす。UVは元の世界座標に合わせ、波の幅を変えない。
   for(let i = 0; i < wp.count; i++){
+    if(LITE){
+      const ix = i % (N + 1), iz = Math.floor(i / (N + 1));
+      const x = ix === 0 || ix === N ? wp.getX(i) : (ix - N / 2) * 46 / (N - 2);
+      const z = iz === 0 || iz === N ? wp.getZ(i) : (iz - N / 2) * 46 / (N - 2);
+      wp.setXYZ(i, x, 0, z);
+      wg.attributes.uv.setXY(i, .5 + x / 190, .5 - z / 190);
+    }
     const u = clamp01((wp.getX(i) / 190 + .5) * SPAN - (SPAN - 1) / 2);
     const v = clamp01((-wp.getZ(i) / 190 + .5) * SPAN - (SPAN - 1) / 2);
     const o = (Math.min(511, Math.floor((1 - v) * 512)) * 512 + Math.min(511, Math.floor(u * 512))) * 4;
@@ -4682,6 +4697,7 @@ function buildSea(){
       'texture2D( normalMap, vUv ).xyz * 2.0 - 1.0', '(texture2D(normalMap, vUv).xyz + texture2D(normalMap, vUv.yx * .37).xyz * 1.3) * .87 - 1.0'));
   };
   water.position.y = -0.35;
+  water.renderOrder = 10; // 不透明な陸の後に描き、陸の下の波の計算を省く
   water.receiveShadow = false;   // 海面に島の影は落とさない
   scene.add(water);
 
@@ -4921,14 +4937,6 @@ function cliffCanvas(){
     return [c[0] * g, c[1] * g, c[2] * g];
   });
 }
-function sandCanvas(){
-  const mid = makeNoise(16), fine = makeNoise(128);
-  return paintCanvas(256, (u, v) => {
-    const c = mixRGB([196, 172, 126], [226, 208, 160], spread(fbm(mid, u, v, 3), 2));
-    const g = .88 + fine(u * 128, v * 128) * .2;
-    return [c[0] * g, c[1] * g, c[2] * g];
-  });
-}
 // 建物の壁（漆喰）と屋根（瓦の段）。持ち主の色に掛け合わせるので灰色で描く
 function plasterCanvas(){
   const mid = makeNoise(10), fine = makeNoise(64);
@@ -5031,12 +5039,11 @@ function initMaterials(){
   M.desert    = ground('desert');
   M.gold      = ground('gold', .8);      // 金の川（探検者と海賊）
   M.spice     = ground('spice');         // 香辛料の村
-  // 海へ落ちる断崖と、その上の砂の縁
-  const cliffTex = canvasTex(cliffCanvas(), 4, 1), sandTex = canvasTex(sandCanvas(), 8, .4);
+  // 海へ落ちる断崖
+  const cliffTex = canvasTex(cliffCanvas(), 4, 1);
   M.cliff     = new THREE.MeshStandardMaterial(Object.assign({color: 0xffffff, map: cliffTex, roughness: 1},
                                                 LITE ? {} : {bumpMap: cliffTex, bumpScale: .03}));
-  M.sand      = new THREE.MeshStandardMaterial(Object.assign({color: 0xffffff, map: sandTex, roughness: 1},
-                                                LITE ? {} : {bumpMap: sandTex, bumpScale: .01}));
+  M.cliffRock = M.cliff.clone(); M.cliffRock.vertexColors = true;      // 島の崖。明るさのむらを形の側に持つ
 
   M.trunk     = std(0x5b4128, 1);
   M.robber    = std(0x2b2b33, .85);
@@ -5063,7 +5070,7 @@ function initMaterials(){
 
   // 使い回すジオメトリ。装飾はすべてこの型をインスタンス化して並べる
   // 岩も面を立てず、丸みのある塊にする（角ばった多面体はブロックに見える）
-  GEO.rock   = shadeByHeight(roughen(weld(new THREE.IcosahedronGeometry(.5, 2)), .1), .62, 1.08);
+  GEO.rock   = shadeByHeight(roughen(weld(new THREE.IcosahedronGeometry(.5, LITE ? 1 : 2)), .1), .62, 1.08);
   GEO.bush   = shadeByHeight(roughen(weld(new THREE.SphereGeometry(.5, 14, 10)), .06), .5, 1.1);
   GEO.head   = shadeByHeight(weld(new THREE.SphereGeometry(.5, 10, 7)), .8, 1);
   GEO.sphere = new THREE.SphereGeometry(.5, 12, 8);
@@ -5102,9 +5109,11 @@ function initMaterials(){
   GEO.cWin   = new THREE.BoxGeometry(.07, .08, .02);
   // 盤面
   GEO.hexTop   = new THREE.CylinderGeometry(HEX_SIZE * .995, HEX_SIZE * .995, .16, 6);
+  GEO.hexLand  = new THREE.CylinderGeometry(HEX_SIZE, HEX_SIZE, .16, 6);       // 陸の上面。隣とすき間なく並べ、側面は崖の形が受け持つ
+  GEO.hexLand.groups = [GEO.hexLand.groups[1]];
   GEO.hexCliff = new THREE.CylinderGeometry(HEX_SIZE * .995, HEX_SIZE * .80, 1.0, 6);
   GEO.token    = new THREE.CylinderGeometry(.30, .315, .07, 24);
-  GEO.cliffIn  = shadeByHeight(new THREE.CylinderGeometry(HEX_SIZE * .995, HEX_SIZE * .80, 1.0, 6, 1, true), 1, 1);
+  GEO.cliffIn  = GND.cliff(LITE);
   [GEO.hexTop, GEO.token].forEach(g => { g.groups.length = 2; });   // 見えない底は描かない
   // 港
   GEO.deck  = new THREE.BoxGeometry(.62, .08, .42);
@@ -5220,7 +5229,7 @@ function wheatEar(parts, base, dir, opt){
 function makeWheatSheafGeo(lo){
   const stalk = new THREE.CylinderGeometry(.004, .0075, 1, 4, 1, true).translate(0, .5, 0);
   const blade = new THREE.ConeGeometry(.02, .16, 3, 1, true).translate(0, .08, 0);
-  const grain = new THREE.SphereGeometry(.5, 5, 4), awn = WHEAT_AWN();
+  const grain = LITE ? new THREE.SphereGeometry(.5, 4, 3) : new THREE.SphereGeometry(.5, 5, 4), awn = WHEAT_AWN();
   const gold = [0xe3b444, 0xd8a53a, 0xeec25e, 0xc9932e];
   const parts = [];
   const N = lo ? 4 : 7;
@@ -5290,13 +5299,32 @@ function makeTuftGeo(){
 // 顔には目を入れない（小さい羊に目を付けると不気味になる）
 function makeSheepGeo(lo){
   const wool = roughen(weld(new THREE.SphereGeometry(.5, 12, 8)), .06);
-  const puff = new THREE.SphereGeometry(.5, 5, 3);
+  const puff = LITE ? null : new THREE.SphereGeometry(.5, 5, 3);
+  // 毛並みの凹凸と陰を頂点に焼き込む。球の継ぎ目も同じ座標から計算。
+  const coat = LITE ? new THREE.IcosahedronGeometry(.5, lo ? 3 : 7) : wool;
+  if(LITE){
+    const p = coat.attributes.position, c = [];
+    for(let i = 0; i < p.count; i++){
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const f = Math.sin(39*x + 13*y) * Math.cos(41*z - 17*y);
+      const r = 1.035 + .046*f, light = .968 + .066*f;
+      p.setXYZ(i, x*r, y*r, z*r);
+      c.push(light, light, light);
+    }
+    coat.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    coat.computeVertexNormals();
+    const n = coat.attributes.normal, v = new THREE.Vector3(), radial = new THREE.Vector3();
+    for(let i = 0; i < p.count; i++){
+      v.fromBufferAttribute(n,i).lerp(radial.fromBufferAttribute(p,i).normalize(),.68).normalize();
+      n.setXYZ(i,v.x,v.y,v.z);
+    }
+  }
   const ball = new THREE.SphereGeometry(.5, 8, 6);
   const leg = new THREE.CylinderGeometry(.5, .5, 1, 5).translate(0, .5, 0);
   const dark = 0x2e2924, white = 0xf3f0e6;
   const cols = [0xf6f3ea, 0xf0ece0, 0xf9f7f0, 0xece8da];
   const parts = [
-    part(wool, white, [0, .105, 0], null, [.24, .15, .15]),
+    part(coat, white, [0, .105, 0], null, [.24, .15, .15]),
     part(wool, white, [.085, .155, 0], null, [.09, .08, .1]),       // 首まわりの毛
     part(ball, dark, [.135, .14, 0], [0, 0, -.35], [.085, .065, .06]),
     part(ball, dark, [.11, .17, .04], [.5, 0, 0], [.03, .012, .045]),
@@ -5305,7 +5333,7 @@ function makeSheepGeo(lo){
   ];
   // 毛玉：胴の楕円体（半径 a,b,c）の表面の点から、法線方向へ r-突き出し だけ内へ沈める
   const A = .12, B = .075, C = .075, CY = .105;
-  const N = lo ? 130 : 450;                                              // 1100個・半径16〜22mm から、軽量化のため少なく大きく（面積はほぼ同じ）
+  const N = LITE ? 0 : lo ? 130 : 450;                                              // 1100個・半径16〜22mm から、軽量化のため少なく大きく（面積はほぼ同じ）
   for(let i = 0; i < N; i++){
     const th = i * 2.399 + rr(-.25, .25);                      // 黄金角で散らして偏りを避ける
     const ph = Math.asin(1 - 2 * (i + .5) / N);                 // 球面を等面積で覆う（腹の下まで）
@@ -5407,7 +5435,7 @@ function rockChunk(w, h, d, cuts, taper, detail){
   }
   return roughen(g, Math.min(w, h, d) * .03, {keepBase: true});
 }
-const ROCK_COLS = [0x8a796b, 0x7b6b5f, 0x968474, 0x6e5f55, 0x847468];
+const ROCK_COLS = [0x828184, 0x716f70, 0x9b9181, 0x626774, 0x817e7a];
 function makeOutcropGeo(){
   const parts = [];
   const col = () => ROCK_COLS[Math.floor(Math.random() * ROCK_COLS.length)];
@@ -5462,15 +5490,23 @@ function makeLeafyTree(h, greens){
     part(roughen(weld(new THREE.SphereGeometry(.5, 10, 8)), .08), new THREE.Color(greens[3]).multiplyScalar(.6),
          [0, cy, 0], null, [RX * 1.5, RY * 1.5, RX * 1.5])
   ];
-  const card = new THREE.PlaneGeometry(1, 1), sun = new THREE.Vector3(.5, .8, .35).normalize(), leaves = [];
+  const card = new THREE.PlaneGeometry(1, 1), leaves = [];
   for(let i = 0; i < 120; i++){
     const a = Math.random() * 6.283, e = Math.asin(rr(-.5, 1)), k = rr(.6, 1.08);
     const ox = Math.cos(a) * Math.cos(e) * RX * k, oy = Math.sin(e) * RY * k, oz = Math.sin(a) * Math.cos(e) * RX * k;
     const dir = new THREE.Vector3(ox / RX, oy / RY, oz / RX).normalize();
-    const light = .5 + clamp01(dir.dot(sun) * .5 + .5) * .55 + (k - .9) * .8;
+    // 幹に近い葉は深緑、外側の若葉には黄緑を混ぜる
+    const tip = clamp01(.38 + .48*dir.y + .55*(k-.82));
+    const light = .74 + .4*tip + (k-.86)*.48;
     const c = new THREE.Color(greens[i % 3]).multiplyScalar(light);
     const s = rr(.15, .23) * h / .42;
-    leaves.push(part(card, c, [ox, cy + oy, oz], [rr(0, 6.28), rr(0, 6.28), rr(0, 6.28)], s, true));
+    c.lerp(new THREE.Color(0xb6cc53), .19*tip*tip);
+    const leaf = part(card, c, [ox, cy + oy, oz], [rr(0, 6.28), rr(0, 6.28), rr(0, 6.28)], s, true);
+    const n = leaf.attributes.normal;
+    dir.y += .6;
+    dir.normalize();
+    for(let j=0;j<n.count;j++) n.setXYZ(j,dir.x,dir.y,dir.z);
+    leaves.push(leaf);
   }
   return {wood: mergeParts(wood, .6), leaf: mergeParts(leaves)};
 }
@@ -5556,9 +5592,12 @@ function rockSkin(mat, amt){
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uRock; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 rw = abs(normalize(vRN)); rw = pow(rw, vec3(3.)); rw /= rw.x + rw.y + rw.z;
+        vec3 rw = abs(normalize(vRN)); rw = rw * rw * rw; rw /= rw.x + rw.y + rw.z;
         vec3 rk = texture2D(uRock, vRP.zy * .9).rgb * rw.x + texture2D(uRock, vRP.xz * .9).rgb * rw.y + texture2D(uRock, vRP.xy * .9).rgb * rw.z;
-        diffuseColor.rgb *= mix(vec3(1.), rk * 1.95, ${amt});`);
+        // 同じ岩肌の明度から石英の明るい面と青灰色の割れ目を分ける
+        float vein = smoothstep(.31, .67, dot(rk, vec3(.28,.57,.15)));
+        vec3 stone = mix(vec3(.78,.87,1.01), vec3(1.07,1.04,.98), vein);
+        diffuseColor.rgb *= mix(vec3(1.), rk * 1.95, ${amt}) * stone;`);
   };
   return mat;
 }
@@ -5591,13 +5630,15 @@ function initProps(){
   M.leafRound.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
   };
+  // 裏から見た葉も樹冠の外向きの法線で照らす
+  M.leaf.onBeforeCompile = M.leafRound.onBeforeCompile;
   const wheatTex = canvasTex(R3.wheatCanvas());
   M.wheat = new THREE.MeshStandardMaterial({map: wheatTex, alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, roughness: .85});
   M.wheat.onBeforeCompile = M.leafRound.onBeforeCompile;
   M.wheatDepth = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: wheatTex, alphaTest: .4});
   M.leafDepth = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: .5});
   GEO.boulder   = mergeParts([part(rockChunk(1, .6, .85, 9, .12), 0xffffff)]);
-  GEO.scree     = mergeParts([part(rockChunk(1, 1, .85, 8, .05, 2), 0xffffff)]);
+  GEO.scree     = mergeParts([part(rockChunk(1, 1, .85, 8, .05, LITE ? 1 : 2), 0xffffff)]);
   GEO.cragA     = makeCragGeo();
   GEO.cragB     = makeCragGeo();
   GEO.cragC     = makeCragGeo();
@@ -5771,8 +5812,21 @@ function tileDecor(h, bins){
   } else if(h.type === 'fields'){
     // 麦は畝に沿って株を並べ、刈った干し草ロールを添える
     const dir = ang();
-    rowSpots(h, dir, .125, .115, {rMin:.42, corner:.3, shrink:.99}).forEach(p =>
-      put('wheatClump', p, rnd(.85, 1.1), undefined, tint(.1)));
+    rowSpots(h, dir, .125, .115, {rMin:.42, corner:.3, shrink:.99}).forEach(p => {
+      // 畝の間に低い列を作り、穂の高さと熟し方を風の流れに沿わせる
+      const x = p[0]-h.x, z = p[1]-h.z;
+      const row = Math.round((1 + z*Math.cos(dir) - x*Math.sin(dir)) * 8);
+      const wave = Math.sin(8*x + 4*z + Math.sin(7*z));
+      const lane = row % 4 === 0;
+      const sc = rnd(.85,1.1), c = tint(.1);
+      c.multiplyScalar(lane ? .84 : 1.03 + .065*wave);
+      c.g *= .96 + .045*wave; c.b *= .78 + .10*wave;
+      put('wheatClump',p,sc,undefined,c);
+      const o = bins.wheatClump[bins.wheatClump.length-1];
+      o.sy *= lane ? .66 : 1 + .12*wave;
+      o.rz = (-.18-.12*wave)*Math.cos(o.ry);
+      o.rx = (-.18-.12*wave)*Math.sin(o.ry);
+    });
     // 刈った束。数は少なく、そのぶん作り込んだ模型を使う
     spots(h, 5, {sep:.28, rMin:.5, corner:.36, shrink:.92}).forEach(p =>
       put('wheatSheaf', p, rnd(.7, .85), undefined, tint(.08)));
@@ -5920,6 +5974,8 @@ function buildScene(){
 
   const bins = newBins();
   computeIslandCenters();
+  GND.begin(G.hexes);
+  GND.fitSun(SUN, G.hexes);
 
   G.hexes.forEach(h => addHexVisual(h, bins));
 
@@ -5964,10 +6020,10 @@ function addHexVisual(h, bins){
     return;
   }
   // 収穫の点灯をタイル単位で行うため、上面のマテリアルは複製して持たせる
-  h.mat = own(M[h.type].clone());
+  h.mat = own(GND.ground(M[h.type].clone()));
   h.mat.emissive = new THREE.Color(0xffe9a8);
   h.mat.emissiveIntensity = 0;
-  const top = new THREE.Mesh(GEO.hexTop, [M.sand, h.mat, M.cliff]);
+  const top = new THREE.Mesh(GEO.hexLand, [M.cliff, h.mat, M.cliff]);
   top.position.set(h.x, TOP_Y - .08, h.z);
   // 同じ種類のタイルは同じ絵を使うので、60°単位で回して並びの繰り返しを隠す
   top.rotation.y = Math.floor(Math.random() * 6) * Math.PI / 3;
@@ -5977,7 +6033,7 @@ function addHexVisual(h, bins){
   h.mesh = top;
 
   // 海から立ち上がる断崖
-  B(bins, 'cliffIn').push({x: h.x, y: TOP_Y - .66, z: h.z, sx: 1, sy: 1, sz: 1, c: new THREE.Color(1, 1, 1)});   // 19枚をまとめて1回で描く
+  B(bins, 'cliffIn').push({x: h.x, y: TOP_Y, z: h.z, sx: 1, sy: 1, sz: 1, c: new THREE.Color(1, 1, 1)});   // 19枚をまとめて1回で描く
 
   tileDecor(h, bins);
 
@@ -6014,8 +6070,9 @@ function updateLod(){
 }
 function addAllInstanced(bins){
   Object.keys(bins).forEach(k => {
+    GND.add(k, bins[k]);      // 足元の影
     const im = addInstanced(GEO[BIN_GEO[k] || k], bins[k], BIN_RECV.has(k),
-                            k === 'cliffIn' ? M.cliff : k === 'shrub' ? M.leafRound : k === 'wheatClump' ? M.wheat : BIN_LEAF.has(k) ? M.leaf : BIN_FLAT.has(k) ? M.decorFlat : k === 'rock' ? M.rockSmooth : M.decor);
+                            k === 'cliffIn' ? M.cliffRock : k === 'shrub' ? M.leafRound : k === 'wheatClump' ? M.wheat : BIN_LEAF.has(k) ? M.leaf : BIN_FLAT.has(k) ? M.decorFlat : k === 'rock' ? M.rockSmooth : M.decor);
     if(im && LOD_PAIR[k]){
       const lo = addInstanced(GEO[LOD_PAIR[k]], bins[k], BIN_RECV.has(k), M.decor);
       lo.name = k + 'Lo';
@@ -6761,11 +6818,10 @@ const cam = {theta: Math.PI * .5, phi: 0.92, dist: 14, target: new THREE.Vector3
    ------------------------------------------------------------ */
 /* 指で動かしすぎて値が壊れる（NaN）と、盤が消えて海だけになる。壊れたら直前の正常な視点へ戻す */
 const CAM_OK = {theta: Math.PI * .5, phi: .92, dist: 14, x: 0, z: 0};
-/* 盤を動かしている間だけ描く画素を減らす。止まって300ms たったら元の細かさに戻す。
-   動いている最中は目が追えないので、粗くなっても気づきにくい */
+// タッチ操作中も同じ解像度を保つ。端末の30fps設定を処理落ちと誤認しない。
 const PIXR = {auto: 1, slow: [], base: 1, cur: 1, moved: -1e9, scale: .66};
 function applyCamera(){
-  PIXR.moved = performance.now();
+  if(!IS_PHONE) PIXR.moved = performance.now();
   if(typeof wake === "function") wake();
   if(![cam.theta, cam.phi, cam.dist, cam.target.x, cam.target.z].every(Number.isFinite)){
     cam.theta = CAM_OK.theta; cam.phi = CAM_OK.phi; cam.dist = CAM_OK.dist; cam.target.set(CAM_OK.x, 0, CAM_OK.z);
@@ -6847,7 +6903,7 @@ function fitCamera(){
 }
 // 画素の数だけ決め直す（見ている位置は動かさない）
 function resize0(){
-  PIXR.base = (matchMedia('(pointer: coarse)').matches ? 1 : Math.min(window.devicePixelRatio, 1.5)) * PIXR.auto;
+  PIXR.base = IS_PHONE ? Math.min(window.devicePixelRatio, FINE ? 1.35 : 1) : Math.min(window.devicePixelRatio, 1.5) * PIXR.auto;
 }
 function resize(){
   if(typeof layoutSeats === 'function') layoutSeats();
@@ -7423,7 +7479,7 @@ function animate(t){
   SHADOW.frameT = t;
   const dt2 = Math.max(0, (t - prevT) / 1000); prevT = t;
   // 重い端末では画素を少しずつ減らして動きを保つ（動いている間の40枚の真ん中が毎秒28枚を切ったら1段）
-  if(idle || dt2 > .25) PIXR.slow.length = 0;
+  if(IS_PHONE || idle || dt2 > .25) PIXR.slow.length = 0;
   else if(PIXR.slow.push(dt2) >= 40){
     const mid = PIXR.slow.sort((a, b) => a - b)[20];
     PIXR.slow.length = 0;
@@ -7460,11 +7516,12 @@ function animate(t){
   }
   ambientStep(t, Math.min(dt2, .05));
   if(LODS.length){ LODS = LODS.filter(l => l.hi.parent); updateLod(); }
+  GND.flush(tweens.length > 0);
   if(SHADOW.dirty || tweens.length || t - SHADOW.last > 500){
     renderer.shadowMap.needsUpdate = true;
     SHADOW.dirty = false; SHADOW.last = t;
   }
-  {
+  if(!IS_PHONE){
     const want = (performance.now() - PIXR.moved < 300) ? PIXR.base * PIXR.scale : PIXR.base;
     if(Math.abs(want - PIXR.cur) > .01){
       PIXR.cur = want;
