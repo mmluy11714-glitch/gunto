@@ -347,3 +347,149 @@ const R3 = (() => {
   }
   return {shoalCanvas, chartCanvas, boneFace, pip, cactus, shell, detail, road, pier, wheat, wheatCanvas, woodCanvas, tokenFace, tokenRim, signCanvas, robber, kiln};
 })();
+
+/* 地面のなじみ：物の足元の影、タイルの境目の土、岩肌の崖。
+   足元の影は、真上から見た1枚の絵に描きためて、地面の材質の中で掛ける（板は重ねない。後処理も使わない）。
+   絵は白黒1色・1024・縮小版なしなので、画像のメモリは約1MB                                          */
+const GND = (() => {
+  const S = 1024, N = 256;
+  let seed = 17;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const uni = {gShade: {value: null}, gNoise: {value: null}, gMap: {value: new THREE.Vector3(0, 0, 1)}};
+  let cx = null, dot = null, items = [], done = new Map(), dirty = false, since = 0;
+  // 物ごとの影の広がり（形の大きさに掛ける）と濃さ
+  const FOOT = {broadleaf: [.5, .55], broadleaf2: [.45, .5], broadleaf3: [.55, .55], shrub: [1.05, .35], sheep2: [.21, .7], brickPile: [.24, .65], brickStack: [.15, .6],
+    kiln: [.33, .7], boulder: [.85, .6], cragA: [.5, .55], cragB: [.5, .55], cragC: [.5, .55], outcropA: [.4, .55], outcropB: [.4, .55], outcropC: [.4, .55], cactus: [.14, .6],
+    hay: [.13, .5], stump: [.08, .5], logs: [.2, .5], wheatClump: [.13, .16], wheatSheaf: [.12, .4], tuft: [.07, .3], fence: [.16, .3], mine: [.3, .5], rock: [.62, .5]};
+
+  // 継ぎ目なしのむら。1マスの細かさの違う物を、赤・緑・青に分けて1枚に入れる
+  function noiseTex(){
+    const grid = n => { const g = Float32Array.from({length: n * n}, rnd); return (i, j) => {
+      const a = i / N * n, b = j / N * n, p = Math.floor(a), q = Math.floor(b), s = t => t * t * (3 - 2 * t), u = s(a - p), v = s(b - q), at = (x, y) => g[(y % n) * n + x % n];
+      return (at(p, q) * (1 - u) + at(p + 1, q) * u) * (1 - v) + (at(p, q + 1) * (1 - u) + at(p + 1, q + 1) * u) * v; }; };
+    const a = grid(7), b = grid(17), c = grid(36), d = grid(100), e = grid(120), px = new Uint8Array(N * N * 4);
+    for(let j = 0, o = 0; j < N; j++) for(let i = 0; i < N; i++){
+      px[o++] = a(i, j) * (.6 + .8 * b(i, j)) / 1.4 * 255; px[o++] = (c(i, j) * .7 + d(i, j) * .3) * 255; px[o++] = e(i, j) * 255; px[o++] = 255;
+    }
+    const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+    return t;
+  }
+  function init(){
+    const c = document.createElement('canvas'); c.width = c.height = S; cx = c.getContext('2d');
+    dot = document.createElement('canvas'); dot.width = dot.height = 64;
+    const x = dot.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, '#000'); g.addColorStop(.45, 'rgba(0,0,0,.72)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.format = THREE.LuminanceFormat; t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+    uni.gShade.value = t; uni.gNoise.value = noiseTex();
+  }
+  const blob = (x, z, r, a) => { const m = uni.gMap.value, k = m.z * S; cx.globalAlpha = a; cx.drawImage(dot, (x - r - m.x) * k, (z - r - m.y) * k, 2 * r * k, 2 * r * k); };
+  const mark = () => { if(!dirty){ dirty = true; since = performance.now(); } };
+
+  // 盤を作り直すとき：絵を白に戻し、陸（伏せたタイルを含む）が収まる範囲を決める
+  function begin(hexes){
+    if(!cx) init();
+    const L = hexes.filter(h => h.land || h.hidden), xs = L.map(h => h.x), zs = L.map(h => h.z);
+    const x0 = Math.min(...xs) - 1.2, z0 = Math.min(...zs) - 1.2;
+    uni.gMap.value.set(x0, z0, 1 / Math.max(Math.max(...xs) + 1.2 - x0, Math.max(...zs) + 1.2 - z0));
+    items = []; clear(); mark();
+  }
+  function clear(){ cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.fillRect(0, 0, S, S); done.clear(); }
+  function drawItems(list){ list.forEach(q => blob(q[0], q[1], q[2], q[3])); }
+  // 木・岩・羊など、まとめて描く物
+  function add(name, list){
+    const f = FOOT[name]; if(!f) return;
+    const q = list.filter(o => o.y > .1).map(o => [o.x, o.z, f[0] * Math.max(o.sx, o.sz), f[1]]);
+    // 太陽(-9,11,6)の反対側へ柔らかい陰を伸ばす。影設定に依存しない薄い接地陰。
+    const height = {broadleaf:.31,broadleaf2:.26,broadleaf3:.35,cragA:.24,cragB:.24,cragC:.24,
+      outcropA:.19,outcropB:.19,outcropC:.19,sheep2:.095,hay:.07,kiln:.15}[name];
+    if(height) for(const o of list){
+      if(o.y <= .1) continue;
+      const d = o.sy*height, radius = f[0]*Math.max(o.sx,o.sz);
+      q.push([o.x+d*9/11,o.z-d*6/11,radius*.82,.37]);
+    }
+    items.push(...q); drawItems(q); mark();
+  }
+  // 盤の今の姿から、影を付けるべき札・建物・街道を並べる
+  function wanted(){
+    const w = new Map();
+    G.hexes.forEach(h => {
+      if(h.hidden) return;
+      if(h.token) w.set('t' + h.id, () => blob(h.x, h.z, .5, .72));
+      if(h.type === 'spice' && h.featMesh) w.set('s' + h.id, () => { blob(h.x, h.z, .47, .62); [[-.5, -.26], [.5, -.28], [0, -.56]].forEach(p => blob(h.x + p[0], h.z + p[1], .32, .75)); });
+    });
+    G.vertices.forEach(v => { if(v.building && v.mesh) w.set('v' + v.id, () => { blob(v.x, v.z, .42, .85); blob(v.x, v.z, .3, .5); }); });
+    G.edges.forEach(e => {
+      if(e.road === null || e.road === undefined || !e.mesh) return;
+      const a = G.vertices[e.v[0]], b = G.vertices[e.v[1]];
+      w.set('e' + e.id, () => { for(let i = 1; i < 10; i++) blob(a.x + (b.x - a.x) * i / 10, a.z + (b.z - a.z) * i / 10, .17, .2); });
+    });
+    return w;
+  }
+  /* 描く直前に呼ぶ。増えた物だけ描き足し、無くなった物があるときだけ全部描き直す。
+     落ちてくる演出の間は待つ（着地の前に影だけ出さない）。待つのは長くて0.9秒          */
+  function flush(moving){
+    if(!dirty || (moving && performance.now() - since < 900)) return;
+    dirty = false;
+    const w = wanted();
+    if([...done.keys()].some(k => !w.has(k))){ clear(); drawItems(items); }
+    w.forEach((f, k) => { if(!done.has(k)){ f(); done.set(k, 1); } });
+    uni.gShade.value.needsUpdate = true;
+  }
+
+  // 地面の材質に、色むら・境目の土・足元の影を足す
+  function ground(mat){
+    mat.onBeforeCompile = patch;
+    return mat;
+  }
+  function patch(sh){
+    Object.assign(sh.uniforms, uni);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vGnd;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGnd = vec4(position.xz, (modelMatrix * vec4(position, 1.)).xz);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGnd; uniform sampler2D gShade, gNoise; uniform vec3 gMap;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 gn = texture2D(gNoise, vGnd.zw * .25).rgb;
+        vec2 gp = abs(vGnd.xy);
+        float gd = .866 - max(gp.x, gp.x * .5 + gp.y * .866) + (gn.g - .5) * .1;
+        diffuseColor.rgb *= .82 + .5 * gn.r;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47, .38, .27) * (.75 + .5 * gn.b), (1. - smoothstep(.015, .075, gd)) * .85);
+        diffuseColor.rgb *= mix(.38, 1., texture2D(gShade, (vGnd.zw - gMap.xy) * gMap.z).r);`);
+  }
+
+  // 崖：六角の側面を地面のきわから細かく割り、凹凸のある岩肌にする。上の方は土の色で、岩との境は波打たせる
+  function cliff(lite){
+    const A = lite ? 36 : 60, B = lite ? 5 : 9, pos = [], uv = [], col = [], idx = [];
+    const h1 = (a, b) => { const v = Math.sin(a * 12.9 + b * 78.2) * 43758.5; return v - Math.floor(v); };
+    const sm = (a, b, n) => { const i = Math.floor(a), j = Math.floor(b), s = t => t * t * (3 - 2 * t), u = s(a - i), v = s(b - j), at = (p, q) => h1(p % n, q);
+      return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; };
+    for(let r = 0; r <= B; r++) for(let i = 0; i <= A; i++){
+      const v = Math.pow(r / B, 1.4), t = (i % A) / A, k = Math.floor(t * 6 + 1e-6), f = t * 6 - k, a = Math.PI / 3 * k, b = a + Math.PI / 3;
+      const R = 1 - .17 * v + (r ? (sm(t * 24, v * 5, 24) - .55) * .13 + (sm(t * 60, v * 9, 60) - .5) * .05 : 0);
+      pos.push(R * (Math.sin(a) * (1 - f) + Math.sin(b) * f), -1.16 * v, R * (Math.cos(a) * (1 - f) + Math.cos(b) * f));
+      uv.push(i / A, 1 - v);
+      const g = (.62 + .5 * sm(t * 60, v * 9 + 3, 60)) * (1 - .55 * v), e = Math.min(1, Math.max(0, (.2 + (sm(t * 36, 7, 36) - .5) * .16 - v) / .08));
+      col.push(g * (1 + e * .75), g * (.97 + e * .8), g * (.92 + e * .7));
+    }
+    for(let r = 0; r < B; r++) for(let i = 0; i < A; i++){ const a = r * (A + 1) + i, d = a + A + 1; idx.push(a, d, a + 1, a + 1, d, d + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    const n = g.attributes.normal;               // 一周のつなぎ目は、両端の向きをそろえて線を消す
+    for(let r = 0; r <= B; r++){ const p = r * (A + 1), q = p + A, v = new THREE.Vector3(n.getX(p) + n.getX(q), n.getY(p) + n.getY(q), n.getZ(p) + n.getZ(q)).normalize(); n.setXYZ(p, v.x, v.y, v.z); n.setXYZ(q, v.x, v.y, v.z); }
+    return g;
+  }
+
+  /* 影の計算範囲を、陸のある所に合わせて絞る（同じ重さで影が細かくなる）。日の向きは変えない */
+  function fitSun(sun, hexes){
+    const L = hexes.filter(h => h.land || h.hidden); if(!L.length) return;
+    const mid = k => (Math.min(...L.map(h => h[k])) + Math.max(...L.map(h => h[k]))) / 2, x = mid('x'), z = mid('z');
+    sun.target.position.set(x, 0, z); sun.position.set(x - 9, 11, z + 6);
+    sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
+    const inv = new THREE.Matrix4().lookAt(sun.position, sun.target.position, new THREE.Vector3(0, 1, 0)).setPosition(sun.position).invert(), v = new THREE.Vector3(), c = sun.shadow.camera;
+    c.left = c.bottom = 1e9; c.right = c.top = -1e9;
+    L.forEach(h => { for(const dx of [-1.7, 1.7]) for(const dz of [-1.7, 1.7]) for(const y of [-.4, 1]){ v.set(h.x + dx, y, h.z + dz).applyMatrix4(inv);
+      c.left = Math.min(c.left, v.x); c.right = Math.max(c.right, v.x); c.bottom = Math.min(c.bottom, v.y); c.top = Math.max(c.top, v.y); } });
+    c.updateProjectionMatrix();
+  }
+  return {begin, add, mark, flush, ground, cliff, fitSun};
+})();
